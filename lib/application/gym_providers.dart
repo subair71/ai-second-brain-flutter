@@ -6,7 +6,7 @@ import '../data/gym_demo.dart';
 import '../data/gym_output.dart';
 import 'providers.dart';
 
-final gymDataProvider=Provider<GymData>((ref)=>const DemoGym());
+final gymDataProvider=Provider<GymData>((ref){final db=DemoGym();ref.onDispose(db.close);return db;});
 final gymInterpreterProvider=Provider<GymInterpreter>((ref)=>GeminiGym(ref.watch(geminiKeysProvider).read));
 final gymPdfProvider=Provider<Future<Attachment> Function(GymReport)>((ref)=>gymPdf);
 final gymSpeechProvider=Provider((ref)=>GymSpeaker());

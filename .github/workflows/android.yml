@@ -36,17 +36,17 @@ jobs:
         run: |
           set -eu
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-debug.apk dist/AI-Second-Brain-0.4.0-debug.apk
-          apk=dist/AI-Second-Brain-0.4.0-debug.apk
+          cp build/app/outputs/flutter-apk/app-debug.apk dist/AI-Second-Brain-0.5.0-debug.apk
+          apk=dist/AI-Second-Brain-0.5.0-debug.apk
           tools_dir=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools_dir/apksigner" verify --verbose --print-certs "$apk"
           "$tools_dir/aapt" dump badging "$apk" > dist/badging.txt
-          grep -F "package: name='com.bilvok.second_brain.gym.v040'" dist/badging.txt
+          grep -F "package: name='com.bilvok.second_brain.gym.v050'" dist/badging.txt
           grep -E "^native-code:|^sdkVersion:|^launchable-activity:" dist/badging.txt
           unzip -tq "$apk"
           unzip -p "$apk" assets/flutter_assets/assets/orb.png | cmp - assets/orb.png
           (cd dist && sha256sum *.apk | tee SHA256SUMS.txt)
-          (cd build/screens && zip -q ../../dist/native-screen-renders.zip *.png gym-attendance.pdf)
+          (cd build/screens && zip -q ../../dist/native-screen-renders.zip *.png gym-*.pdf)
       - name: Save verified build in a private draft release
         if: github.ref == 'refs/heads/main' && github.event.repository.private
         env:
@@ -54,5 +54,5 @@ jobs:
         run: |
           set -eu
           tag="debug-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "AI Second Brain 0.4.0 · Android debug #$GITHUB_RUN_NUMBER" --notes "Private test build from $GITHUB_SHA. Install the APK on Android. The checksum and Flutter screen renders are attached." dist/*.apk dist/SHA256SUMS.txt dist/native-screen-renders.zip
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "AI Second Brain 0.5.0 · Android debug #$GITHUB_RUN_NUMBER" --notes "Private test build from $GITHUB_SHA. Install the APK on Android. The checksum and Flutter screen renders are attached." dist/*.apk dist/SHA256SUMS.txt dist/native-screen-renders.zip
           gh release view "$tag" --json assets,url,isDraft --jq '{url,isDraft,assets:[.assets[] | {name,size,state,digest}]}'

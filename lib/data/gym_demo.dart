@@ -1,47 +1,147 @@
+import 'package:sqlite3/sqlite3.dart';
 import '../domain/gym.dart';
+import 'gym_seed.dart';
 
 class DemoGym implements GymData{
- const DemoGym();
- @override GymReport report(GymRequest request,DateTime day){
-   final date=day.toIso8601String().substring(0,10);
-   const visits=[
-    ('Asha Nair','06:05','07:10'),('Ravi Kumar','06:18','07:25'),
-    ('Neha Roy','06:35','07:35'),('Adil Ali','08:10','09:00'),
-    ('Sara James','17:15','18:10'),('Nikhil Das','18:20','19:30'),
-    ('Hiba Noor','19:40',''),('Vivek Raj','19:50',''),('Diya Jose','20:05',''),
-   ];
-   const absent=['Manu Dev','Lina Paul','Nila S'];
-   const payments={'Diya Jose':1500,'Adil Ali':1500,'Lina Paul':2400};
-   const dues={'Manu Dev':600,'Nila S':900};
-   final buckets=<String,int>{};
-   for(final v in visits){
-     final h=v.$2.substring(0,2);
-     buckets[h]=(buckets[h]??0)+1;
+ Database? _db;
+ String _day='';
+ void close(){_db?.dispose();_db=null;}
+ @override GymReport report(GymRequest q,DateTime day){
+   final today=dayKey(day);
+   if(_db==null||_day!=today){close();_db=seedGym(day);_day=today;}
+   final db=_db!;
+   final t=q.topic,ml=q.malayalam;
+   final (from,to)=datesFor(q,day);
+   final lo=dayKey(from),hi=dayKey(to);
+   final span=lo==hi?lo:'$lo - $hi';
+   final member=q.member.trim().replaceFirst(RegExp(r'^#'),'');
+   final person=member.isEmpty?null:db.select('SELECT * FROM members WHERE id=? OR lower(name)=lower(?)',[int.tryParse(member)??-1,member]);
+   if(person!=null&&person.length!=1)throw Exception('No exact member match. Use a registration number from 1 to 500.');
+   final m=person?.first;
+   final who=m==null?'':'#${m["id"]} ${m["name"]}';
+   final args=<Object?>[];
+   final conditions=<String>[];
+   void cond(String clause,Object? value){conditions.add(clause);args.add(value);}
+   if(m!=null)cond('m.id=?',m['id']);
+   if(q.trainer.isNotEmpty)cond('lower(m.trainer)=lower(?)',q.trainer);
+   if(q.plan.isNotEmpty)cond('lower(m.plan)=lower(?)',q.plan);
+   final nowOnly=[GymTopic.members,GymTopic.profile,GymTopic.active,GymTopic.trainers,GymTopic.expired,GymTopic.inside].contains(t);
+   if(nowOnly&&lo!=today)throw Exception('This snapshot is only available for today.');
+   final stamp=nowOnly?today:span;
+   final money=[GymTopic.profit,GymTopic.payments,GymTopic.dues,GymTopic.expenses].contains(t);
+   final visit=[GymTopic.arrivals,GymTopic.departures,GymTopic.attendance,GymTopic.inside,GymTopic.peak,GymTopic.ranking,GymTopic.sessions].contains(t);
+   final external=[GymTopic.expenses,GymTopic.profit,GymTopic.leads,GymTopic.trials,GymTopic.classes].contains(t);
+   if(external&&conditions.isNotEmpty)throw Exception('This report does not have a member or trainer filter.');
+   if(!visit&&(q.after.isNotEmpty||q.before.isNotEmpty))throw Exception('Time filters apply to visits only.');
+   if(q.category.isNotEmpty&&t!=GymTopic.expenses)throw Exception('Category applies to expenses only.');
+   if(t==GymTopic.profile){
+     if(m==null)throw Exception('Please specify a member number.');
+     final last=db.select('SELECT max(dt) AS lastDay FROM visits WHERE id=?',[m['id']]).first['lastDay'];
+     final bal=db.select('SELECT coalesce(sum(amount-paid),0) AS due FROM bills WHERE id=?',[m['id']]).first['due'];
+     final rows=<GymRow>[for(final k in ['phone','trainer','plan','joined','expires'])(label:k,value:'${m[k]}'),(label:'Last visit',value:'${last??"None"}'),(label:'Balance',value:'INR $bal')];
+     return GymReport(q,today,rows,who,ml?'$who. പരിശീലകൻ ${m["trainer"]}. ബാക്കി $bal രൂപ.':'$who. Trainer ${m["trainer"]}. Balance INR $bal.','Member profile');
    }
-   final hours=buckets.keys.toList()..sort((a,b)=>buckets[b]!.compareTo(buckets[a]!));
-   GymRow row(String a,String b)=>(label:a,value:b);
-   final t=request.topic;
-   final List<GymRow> rows=switch(t){
-    GymTopic.arrivals=>[for(final v in visits)row(v.$1,v.$2)],
-    GymTopic.departures=>[for(final v in visits)if(v.$3.isNotEmpty)row(v.$1,v.$3)],
-    GymTopic.inside=>[for(final v in visits)if(v.$3.isEmpty)row(v.$1,'Since ${v.$2}')],
-    GymTopic.attendance=>[for(final v in visits)row(v.$1,'${v.$2} - ${v.$3.isEmpty?"Inside":v.$3}')],
-    GymTopic.absent=>[for(final n in absent)row(n,'No visit')],
-    GymTopic.active=>[for(final n in [...visits.map((v)=>v.$1),...absent])row(n,'Active')],
-    GymTopic.joins=>[row('Diya Jose','Monthly')],
-    GymTopic.expired=>[row('Tara V','2 days ago'),row('Anil Rao','5 days ago')],
-    GymTopic.expiring=>[row('Manu Dev','In 2 days'),row('Nila S','In 6 days')],
-    GymTopic.renewals=>[row('Adil Ali','Monthly'),row('Lina Paul','2 months')],
-    GymTopic.dues=>[for(final e in dues.entries)row(e.key,'INR ${e.value}')],
-    GymTopic.payments=>[for(final e in payments.entries)row(e.key,'INR ${e.value}')],
-    GymTopic.trainers=>[row('Maya','06:00 - 14:00'),row('Arjun','14:00 - 22:00')],
-    GymTopic.sessions=>[row('Asha / Maya','06:10'),row('Nikhil / Arjun','18:30')],
-    GymTopic.classes=>[row('Yoga / Maya','07:00'),row('Strength / Arjun','17:30'),row('Mobility / Arjun','20:15')],
-    GymTopic.trials=>[row('Joel John','Walk-in'),row('Reema Ali','Referral')],
-    GymTopic.leads=>[row('Joel John','Follow up'),row('Reema Ali','Trial complete'),row('Mary Roy','Call back')],
-    GymTopic.peak=>[for(final h in hours)row('$h:00 - $h:59','${buckets[h]} visits')],
+   var source='members m',date='m.joined',label="printf('#%03d ',m.id)||m.name",value='m.plan',amount='1',hour="''";
+   var group=q.group;
+   if(group=='none')group='';
+   bool dated=true;
+   if(visit){
+     source='visits v JOIN members m USING(id)';date='v.dt';
+     final clock=t==GymTopic.departures?'v.departed':'v.arrived';
+     hour="substr($clock,1,2)||':00'";
+     if(t==GymTopic.departures)conditions.add('v.departed IS NOT NULL');
+     if(t==GymTopic.inside)conditions.add('v.departed IS NULL');
+     if(t==GymTopic.sessions)conditions.add('m.id%5=0');
+     for(final bound in [q.after,q.before]){
+       if(bound.isNotEmpty&&!RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(bound))throw Exception('Use HH:mm for visit times.');
+     }
+     if(q.after.isNotEmpty)cond('$clock>=?',q.after);
+     if(q.before.isNotEmpty)cond('$clock<?',q.before);
+     value=switch(t){
+       GymTopic.arrivals||GymTopic.departures=>clock,
+       GymTopic.sessions=>"m.trainer||' '||v.arrived",
+       _=>"v.arrived||' - '||coalesce(v.departed,'Inside')"
+     };
+     if(lo!=hi||m!=null)value="v.dt||'  '||$value";
+     if(t==GymTopic.peak)group='hour';
+     if(t==GymTopic.ranking)group='member';
+   }else if([GymTopic.fees,GymTopic.dues,GymTopic.payments,GymTopic.renewals].contains(t)){
+     source='bills b JOIN members m USING(id)';date='b.dt';
+     if(t==GymTopic.dues)conditions.add('b.amount>b.paid');
+     if(t==GymTopic.payments||t==GymTopic.renewals)conditions.add('b.paid>0');
+     if(t==GymTopic.renewals)conditions.add("b.kind='Renewal'");
+     amount=t==GymTopic.dues?'b.amount-b.paid':'b.paid';
+     value="b.dt||'  '||CASE WHEN b.paid=0 THEN 'Due '||b.amount ELSE 'Paid '||b.paid END";
+   }else if(t==GymTopic.expenses||t==GymTopic.profit){
+     source=t==GymTopic.expenses?'costs c':"(SELECT dt, 'Payments' AS category, paid AS amount FROM bills WHERE paid>0 UNION ALL SELECT dt, category, -amount FROM costs) c";
+     label='c.category';amount='c.amount';date='c.dt';value="c.dt||'  INR '||c.amount";
+     if(q.category.isNotEmpty)cond('lower(c.category)=lower(?)',q.category);
+     if(group.isEmpty)group=t==GymTopic.profit?'month':'category';
+   }else if(external){
+     source='events e';cond('e.kind=?',t.name);date='e.dt';label='e.label';value="e.dt||'  '||e.details";
+   }else{
+     dated=false;
+     switch(t){
+       case GymTopic.absent:
+         cond('m.joined<=?',lo);cond('m.expires>=?',hi);
+         conditions.add('NOT EXISTS(SELECT 1 FROM visits x WHERE x.id=m.id AND x.dt BETWEEN ? AND ?)');
+         args.addAll([lo,hi]);value="'No visits'";break;
+       case GymTopic.active:case GymTopic.trainers:
+         cond('m.expires>=?',today);if(t==GymTopic.trainers)group='trainer';break;
+       case GymTopic.expired:cond('m.expires<?',today);value='m.expires';break;
+       case GymTopic.expiring:date='m.expires';value=date;dated=true;break;
+       case GymTopic.growth:case GymTopic.joins:dated=true;value=date;if(t==GymTopic.growth)group='month';break;
+       default:value="m.plan||' / '||m.trainer";
+     }
+   }
+   if(dated){conditions.add('$date BETWEEN ? AND ?');args.addAll([lo,hi]);}
+   if(q.period=='compare'||(q.chart&&group.isEmpty&&dated&&lo!=hi))group=q.period=='compare'||to.difference(from).inDays>45?'month':'day';
+   if(group.isEmpty&&visit&&m==null&&lo!=hi)group='member';
+   if(group.isEmpty&&q.minimum>0&&visit)group='member';
+   if((external&&['member','trainer','plan'].contains(group))||(!dated&&['day','month'].contains(group))||
+     (group=='category'&&t!=GymTopic.expenses&&t!=GymTopic.profit)||(group=='hour'&&!visit))throw Exception('This grouping is not available for this report.');
+   final where=conditions.isEmpty?'':'WHERE ${conditions.join(" AND ")}';
+   final by=switch(group){
+     'day'=>date,'month'=>"substr($date,1,7)",'member'=>label,'hour'=>hour,'trainer'=>'m.trainer',
+     'plan'=>'m.plan','category'=>'c.category',''=>'',_=>throw Exception('Unsupported grouping.')
    };
-   final amounts=t==GymTopic.dues?dues:t==GymTopic.payments?payments:null;
-   return GymReport(request,date,rows,amounts?.values.fold<int>(0,(a,b)=>a+b));
+   final grouped=by.isNotEmpty;
+   final score=money?'sum($amount)':'count(*)';
+   final sort=q.order=='asc'?'ASC':'DESC';
+   final order=grouped?(q.order=='asc'||q.order=='desc'||!['day','month'].contains(group)?'total $sort, k':'k'):
+     (visit?'v.dt DESC, v.arrived':dated?'$date DESC, k':'k');
+   if(q.minimum>0&&!grouped)throw Exception('Choose a grouping for the minimum filter.');
+   final having=grouped&&q.minimum>0?'HAVING $score>=?':'';
+   if(having.isNotEmpty)args.add(q.minimum);
+   final limit=q.limit>0?q.limit.clamp(1,500):1000;
+   final query=grouped?'SELECT $by AS k,$score AS total FROM $source $where GROUP BY 1 $having':
+     'SELECT $label AS k,$value AS detail,$amount AS total FROM $source $where';
+   final result=db.select('$query ORDER BY $order LIMIT ?',[...args,limit+1]);
+   final data=result.take(limit).toList();
+   final bars=[for(final row in data)row['total'] as int];
+   final rows=<GymRow>[for(final row in data)(label:row['k'].toString(),value:grouped?'${money?"INR ":""}${row["total"]}':row['detail'].toString())];
+   final total=bars.fold<int>(0,(a,b)=>a+b);
+   final fee=t==GymTopic.fees&&m!=null;
+   final caption=money?'INR':visit?'Visits':t==GymTopic.trainers?'Active members':grouped?'Records':'Entries';
+   final metric=money?'INR $total':fee&&rows.isNotEmpty?rows.first.value.split('  ').last:'$total';
+   final subject=who.isEmpty?'':'$who. ';
+   final names=rows.take(3).map((r)=>r.label).join(', ');
+   var reply=ml?'$subject${t.ml} · $metric.':'$subject${t.title} · $metric.';
+   if(rows.isEmpty){
+     reply=ml?'${subject}ഈ കാലയളവിൽ രേഖകളില്ല.':'${subject}No matching records for this period.';
+   }else if(m!=null&&visit&&!grouped){
+     reply=ml?'${subject}$total ദിവസം ഹാജരായി. അവസാനമായി ${rows.first.value}.':'${subject}Visited on $total days. Latest: ${rows.first.value}.';
+   }else if(fee){
+     reply=ml?'${subject}ഏറ്റവും പുതിയ ഫീസ് വിവരങ്ങൾ: ${rows.first.value}.':'${subject}Latest fee record: ${rows.first.value}.';
+   }else if(grouped&&q.period=='compare'&&rows.length==2){
+     final diff=bars.last-bars.first;
+     reply='${ml?t.ml:t.title}: ${rows.first.label} ${rows.first.value}, ${rows.last.label} ${rows.last.value}. ${ml?"വ്യത്യാസം":"Change"} ${diff>0?"+":""}$diff.';
+   }else if(grouped){
+     reply+=' ${rows.first.label}: ${rows.first.value}.';
+   }else if(who.isEmpty&&!money){
+     reply+=' $names${rows.length>3?" …":"."}';
+   }
+   if(result.length>limit)reply+=' Showing the first $limit results.';
+   return GymReport(q,stamp,rows,metric,reply,fee?'Latest fee status':caption,bars:grouped?bars:const [],amount:money?total:null);
  }
 }

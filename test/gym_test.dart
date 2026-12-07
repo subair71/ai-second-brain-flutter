@@ -16,36 +16,60 @@ import 'package:second_brain/presentation/app.dart';
 
 void main(){
  TestWidgetsFlutterBinding.ensureInitialized();
- const db=DemoGym();
- GymReport demo(GymTopic topic)=>db.report(GymRequest(topic,topic.title),DateTime.now());
- test('Gym balances and local follow ups',(){
-   expect(GymTopic.values.length,18);
-   expect(demo(GymTopic.arrivals).rows.length,9);
-   expect(demo(GymTopic.departures).rows.length+demo(GymTopic.inside).rows.length,9);
-   expect(demo(GymTopic.dues).amount,1500);
-   expect(demo(GymTopic.payments).amount,5400);
-   expect(localGym('Who checked out?',null)?.topic,GymTopic.departures);
-   expect(localGym('ഇന്ന് ആരൊക്കെ വന്നു?',null)?.topic,GymTopic.arrivals);
-   expect(localGym('അതിന്റെ PDF തരൂ',GymTopic.inside)?.topic,GymTopic.inside);
-   expect(localGym('yesterday checkins',null),isNull);
+ final db=DemoGym();
+ final day=DateTime.utc(2026,12,7);
+ tearDownAll(db.close);
+ GymReport demo(GymTopic topic)=>db.report(GymRequest(topic,topic.title),day);
+ test('500 individual profiles, 10 coaches and one year of attendance',(){
+   expect(demo(GymTopic.members).rows.length,500);
+   expect(demo(GymTopic.trainers).rows.length,10);
+   expect(demo(GymTopic.arrivals).rows.length,demo(GymTopic.departures).rows.length+demo(GymTopic.inside).rows.length);
+   expect(db.report(const GymRequest(GymTopic.attendance,'year',period:'year',group:'day'),day).rows.length,365);
+   expect(demo(GymTopic.growth).bars.length,6);
+   expect(demo(GymTopic.profit).amount,demo(GymTopic.payments).amount!-demo(GymTopic.expenses).amount!);
  });
- test('Gemini receives audio and intent only',()async{
+ test('Specific registration, Malayalam follow-up and PDF',(){
+   final q=localGym('റജിസ്റ്റർ നമ്പർ 105 ഈ ആഴ്ച വന്നിട്ടുണ്ടോ?',null)!;
+   expect(q.member,'105');expect(q.period,'week');expect(q.topic,GymTopic.attendance);
+   final a=db.report(q,day);
+   expect(a.rows.first.label,contains('Muhammad Shafeeq'));
+   final fees=localGym('അയാളുടെ ഫീസ് അടച്ചോ?',q)!;
+   expect(fees.member,'105');expect(fees.topic,GymTopic.fees);
+   expect(db.report(fees,day).rows.length,greaterThanOrEqualTo(11));
+   final pdf=localGym('അതിന്റെ PDF തരൂ',fees)!;
+   expect(pdf.member,'105');expect(pdf.pdf,isTrue);expect(pdf.topic,GymTopic.fees);
+   expect(()=>db.report(const GymRequest(GymTopic.profile,'bad',member:'999'),day),throwsException);
+   expect(()=>db.report(const GymRequest(GymTopic.attendance,'bad',member:"1' OR 1=1"),day),throwsException);
+ });
+ test('Date, trainer, thresholds, comparison and empty results',(){
+   final stats=db.report(const GymRequest(GymTopic.ranking,'top',period:'lastMonth',minimum:3,limit:5,trainer:'Maya'),day);
+   expect(stats.rows.length,5);expect(stats.bars.last,greaterThanOrEqualTo(3));
+   expect(db.report(const GymRequest(GymTopic.payments,'compare',period:'compare'),day).bars.length,2);
+   expect(db.report(const GymRequest(GymTopic.attendance,'none',member:'17',period:'twoWeeks'),day).rows,isEmpty);
+   expect(()=>db.report(const GymRequest(GymTopic.attendance,'bad',period:'custom',start:'2020-02-01'),day),throwsException);
+ });
+ test('Gemini function call dispatches audio to a filtered database query',()async{
    final api=GeminiGym(()async=>'mock',send:(url,headers,body)async{
      expect(body['contents'][0]['parts'][0]['inlineData']['mimeType'],'audio/wav');
-     expect(jsonEncode(body),isNot(contains('Asha Nair')));
-     return {'candidates':[{'content':{'parts':[{'text':jsonEncode({'topic':'departures','ml':true,'pdf':true,'transcript':'പോയവർ'})}]}}]};
+     expect(jsonEncode(body),isNot(contains('Muhammad Shafeeq')));
+     return {'candidates':[{'content':{'parts':[{'functionCall':{'name':'queryGym','args':{'topic':'attendance','member':'105','period':'lastMonth','ml':true,'pdf':true,'transcript':'കഴിഞ്ഞ മാസം'}}}]}}]};
    });
    final r=await api.understand('',Attachment('q','audio/wav',Uint8List(100)),null);
-   expect(r.topic,GymTopic.departures);expect(r.pdf&&r.malayalam,isTrue);
+   expect(r.pdf&&r.malayalam,isTrue);
+   final report=db.report(r,day);
+   expect(report.rows.length,greaterThan(5));
+   expect(report.rows.every((e)=>e.value.startsWith('2026-11')),isTrue);
  });
- test('All reports create PDFs locally',()async{
+ test('All topics work and multipage PDF is generated',()async{
    for(final t in GymTopic.values){
-     final result=await gymPdf(demo(t));
+     final result=db.report(GymRequest(t,t.title,member:t==GymTopic.profile?'105':''),day);
+     expect(result.reply,isNotEmpty);
+   }
+   Directory('build/screens').createSync(recursive:true);
+   for(final q in [const GymRequest(GymTopic.attendance,'November',member:'105',period:'lastMonth'),const GymRequest(GymTopic.members,'Roster'),const GymRequest(GymTopic.growth,'Growth')]){
+     final result=await gymPdf(db.report(q,day));
      expect(ascii.decode(result.bytes.take(4).toList()),'%PDF');
-     if(t==GymTopic.attendance){
-       Directory('build/screens').createSync(recursive:true);
-       File('build/screens/gym-attendance.pdf').writeAsBytesSync(result.bytes);
-     }
+     File('build/screens/gym-${q.topic.name}.pdf').writeAsBytesSync(result.bytes);
    }
  });
  testWidgets('Home opens chat and a real attendance list',(tester)async{
@@ -70,14 +94,19 @@ void main(){
    await tester.pumpAndSettle();
    await tester.tap(find.text('Gym Assistant'));
    await capture('gym-chat');
-   await tester.ensureVisible(find.text('Who checked in today?'));
+   await tester.ensureVisible(find.text('Did #105 visit this week?'));
    await tester.pumpAndSettle();
-   await tester.tap(find.text('Who checked in today?'));
+   await tester.tap(find.text('Did #105 visit this week?'));
    await capture('gym-checkins');
-   expect(find.text('Asha Nair'),findsOneWidget);
+   expect(find.text('#105 Muhammad Shafeeq'),findsWidgets);
    expect(find.text('Save PDF'),findsOneWidget);
    await tester.tap(find.text('Ask another question'));await tester.pumpAndSettle();
    expect(find.text('Open report  ↗'),findsOneWidget);
+   await tester.ensureVisible(find.text('Six-month growth'));
+   await tester.pumpAndSettle();
+   await tester.tap(find.text('Six-month growth'));
+   await capture('gym-growth');
+   expect(find.text('Breakdown'),findsOneWidget);
    await tester.pumpWidget(const SizedBox.shrink());
  });
 }

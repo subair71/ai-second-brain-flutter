@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'direct_gemini.dart';
 import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -58,8 +59,8 @@ class DeviceStore implements Store {
     final f=await file(path);if(await f.exists())await f.delete();
   }
   @override Future<void> clear()async{
+    await GeminiKeys(vault).remove();
     await (await dir()).delete(recursive:true);
-    await vault.delete(key:'brain_pair');
   }
 }
 
@@ -80,16 +81,6 @@ Future<Json> post(String origin,String path,Json body,Map<String,String> headers
     }
     return text.isEmpty?{}:jsonDecode(text) as Json;
   }finally{c.close(force:true);}
-}
-
-class Gateway implements Intelligence {
-  final FlutterSecureStorage vault;
-  Gateway(this.vault);
-  @override Future<Json> request(Json payload)async{
-    final token=await vault.read(key:'brain_pair');
-    if(token==null||token.isEmpty)throw Exception('Pair your Gemini server in Settings first.');
-    return post(const String.fromEnvironment('BRAIN_SERVER'),'/api/gemini',payload,{'Authorization':'Bearer $token'});
-  }
 }
 
 class EmailIdentity implements Identity {

@@ -4,12 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../data/adapters.dart';
 import '../data/device.dart';
+import '../data/direct_gemini.dart';
 import '../domain/models.dart';
 import '../domain/use_cases.dart';
 
 final vaultProvider=Provider((ref)=>const FlutterSecureStorage());
 final storeProvider=Provider<Store>((ref)=>DeviceStore(ref.watch(vaultProvider)));
-final intelligenceProvider=Provider<Intelligence>((ref)=>Gateway(ref.watch(vaultProvider)));
+final geminiKeysProvider=Provider((ref)=>GeminiKeys(ref.watch(vaultProvider)));
+final intelligenceProvider=Provider<Intelligence>((ref)=>DirectGemini(ref.watch(geminiKeysProvider).read));
 final identityProvider=Provider<Identity>((ref)=>EmailIdentity());
 final plansProvider=Provider<Plans>((ref)=>StorePlans());
 final pricesProvider=FutureProvider((ref)=>ref.watch(plansProvider).prices());

@@ -4,7 +4,7 @@ class AccountPage extends HookConsumerWidget {
   final int page;const AccountPage(this.page);
   @override Widget build(BuildContext context,WidgetRef ref){
     final w=ref.watch(workspaceProvider),c=ref.read(workspaceProvider.notifier);
-    final name=useTextEditingController(text:w.value('name')),token=useTextEditingController(),confirmation=useTextEditingController();
+    final name=useTextEditingController(text:w.value('name')),confirmation=useTextEditingController();
     useListenable(confirmation);
     final plan=w.value('plan','Free');
     final brief=choiceProvider('briefTime|${w.value("briefTime","08:00")}');
@@ -18,23 +18,14 @@ class AccountPage extends HookConsumerWidget {
       final value=restore?await service.restore():await service.purchase(selected);
       await c.prefs({'plan':value});say('Active plan: $value');go(48);
     });
-    void pair()=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Pair Gemini server'),content:col([
-      desc('Use the private gateway token. Never paste your Google API key here.'),gap(),field(token,'Pairing token',secret:true)]),actions:[
-      TextButton(onPressed:()=>run(ref,()async{
-        await ref.read(vaultProvider).delete(key:'brain_pair');token.clear();if(ctx.mounted)Navigator.pop(ctx);say('Disconnected');
-      }),child:const Text('Disconnect')),
-      TextButton(onPressed:()=>run(ref,()async{
-        final t=token.text.trim();
-        if(t.length<24||t.startsWith('AIza'))throw Exception('Use the gateway pairing token.');
-        await ref.read(vaultProvider).write(key:'brain_pair',value:t);token.clear();if(ctx.mounted)Navigator.pop(ctx);say('Token saved');
-      }),child:const Text('Save'))]));
+    void configure()=>showDialog<void>(context:context,barrierDismissible:false,builder:(_)=>const GeminiDialog());
     if(page==40)return frame([top('Settings'),press(card(Row(children:[avatar,wide(),Expanded(child:col([txt(display,size:17,bold:true),small(w.value('email','On this device'))])),icon('ChevronRight',18)])),()=>go(41)),
       gap(),banner([txt('Explore Premium',bold:true,size:18,color:white),gap(5),txt('More space for voice and files',size:13,color:white),gap(10),txt('View plans   ↗',color:white,bold:true)],size:120,tap:()=>go(47)),
       head('Preferences'),rows([item('Globe','Language',w.value('language','English'),()=>go(5,true)),
         item('Bell','Notifications','Morning brief and reminders',()=>go(42),color:peach),
         item('LockKeyhole','Privacy and security','AI access, app lock and data',()=>go(43),color:mint),
         item('ChartPie','Plan and usage','$plan plan',()=>go(48),color:sky),
-        item('KeyRound','Gemini connection','Pair your private server',pair)]),gap(),action('Back to home',()=>go(9))]);
+        item('KeyRound','Gemini API key','Connect directly to Google',configure)]),gap(),action('Back to home',()=>go(9))]);
     if(page==41)return frame([top('Your profile'),gap(10),Center(child:avatar),label('Full name'),field(name,'Name',prefix:'User'),label('Email'),
       rows([item('Mail',w.value('email','Add verified email'),'Verify by email code',()=>go(3))]),label('Time zone'),card(txt(DateTime.now().timeZoneName)),
       label('Date format'),card(txt(DateFormat('d MMMM yyyy').format(DateTime.now())))],
@@ -113,5 +104,51 @@ class AccountPage extends HookConsumerWidget {
         between(txt('Saved conversations',bold:true),small('${w.answers.length}'))])),gap(),rows([item('Sparkles','Compare plans','Premium and Pro',()=>go(47)),
         item('RefreshCw','Restore purchases','Check your app store account',()=>store(true),color:sky)]),gap(),small('Counts reflect locally saved content. Plan limits are illustrative.')],
       bottom:button('View plans',()=>go(47),icon:'ArrowUpRight'));
+  }
+}
+
+
+class GeminiDialog extends HookConsumerWidget {
+  const GeminiDialog({super.key});
+  @override Widget build(BuildContext context,WidgetRef ref){
+    final key=useTextEditingController();
+    final keys=ref.watch(geminiKeysProvider);
+    final busy=useState(false);
+    final error=useState('');
+    final saved=useFuture(useMemoized(()=>keys.read().then((k)=>k?.isNotEmpty??false),[keys]));
+    Future<void> update(bool remove)async{
+      if(busy.value)return;
+      busy.value=true;
+      error.value='';
+      try{
+        if(remove){await keys.remove();}else{await keys.save(key.text);}
+        if(!context.mounted)return;
+        key.clear();
+        busy.value=false;
+        Navigator.of(context).pop();
+        say(remove?'Gemini key removed':'Gemini connected');
+      }catch(e){
+        if(context.mounted){
+          busy.value=false;
+          error.value=e.toString().startsWith('Exception: ')?e.toString().substring(11):'Cannot access secure storage.';
+        }
+      }
+    }
+    return PopScope(canPop:!busy.value,child:AlertDialog(
+      scrollable:true,title:const Text('Gemini API key'),
+      content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+        if(saved.data==true)const Text('A key is saved on this device.'),
+        const Text('Use your Google AI Studio key. The connection test sends a short prompt without your notes. AI requests go directly to Google and may use paid quota.'),
+        const SizedBox(height:14),
+        TextField(controller:key,obscureText:true,autocorrect:false,enableSuggestions:false,
+          enableIMEPersonalizedLearning:false,enabled:!busy.value,
+          decoration:InputDecoration(labelText:saved.data==true?'Replacement API key':'API key',border:const OutlineInputBorder())),
+        if(busy.value)const LinearProgressIndicator(),
+        if(error.value.isNotEmpty)Text(error.value,style:TextStyle(color:Theme.of(context).colorScheme.error)),
+      ]),actions:[
+        if(saved.data==true)TextButton(onPressed:busy.value?null:()=>update(true),child:const Text('Remove key')),
+        TextButton(onPressed:busy.value?null:()=>Navigator.of(context).pop(),child:const Text('Cancel')),
+        FilledButton(onPressed:busy.value?null:()=>update(false),child:const Text('Test & save')),
+      ]));
   }
 }

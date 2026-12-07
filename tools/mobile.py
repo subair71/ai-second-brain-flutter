@@ -15,8 +15,8 @@ if 'android.permission.RECORD_AUDIO' not in manifest.read_text():
  replace(manifest,'<application','''<uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
-    <application''')
- manifest.write_text(manifest.read_text().replace('android:label="second_brain"','android:label="Second Brain"'))
+    <application android:allowBackup="false"''')
+ manifest.write_text(manifest.read_text().replace('android:label="second_brain"','android:label="Second Brain Direct"'))
 activity=next(main.rglob('MainActivity.kt'))
 activity.write_text(activity.read_text().replace('FlutterActivity','FlutterFragmentActivity'))
 for style in (main/'res').rglob('styles.xml'):
@@ -49,3 +49,8 @@ if delegate.exists() and 'UNUserNotificationCenter.current().delegate' not in de
   s=s.replace('return super.application(', 'UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate\n    return super.application(',1)
  delegate.write_text(s)
 subprocess.run(['flutter','pub','get'],cwd=root,check=True)
+
+
+# CI debug signing keys rotate. Keep the original workspace installed alongside the demo.
+if 'applicationIdSuffix = ".direct"' not in gradle.read_text():
+ replace(gradle,'defaultConfig {','defaultConfig {\n        applicationIdSuffix = ".direct"')

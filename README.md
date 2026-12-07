@@ -30,21 +30,13 @@ Choose **Get started → Use local mode** to start without service credentials. 
 
 The project uses ProviderScope overrides for injection. Business state and screen selections live in Riverpod. Flutter hooks own disposable text controllers and timers. The domain has no package imports. Replace Store, Intelligence, Alarms, Plans and Identity through the corresponding providers. The node gateway only handles network calls. It does not serve a user interface.
 
-## Private Gemini gateway
+## Direct Gemini demo
 
-Run the gateway on a private host with Node 22 or newer. In Bash, enter the key at the hidden prompt.
+Open Home → initials → Settings → Gemini API key. Paste your own key from https://aistudio.google.com/apikey and tap **Test & save**. The test sends a short synthetic prompt to Google and uses API quota. The key is stored in platform secure storage only after a valid response. Replace it here or use **Remove key**. Removing the key from this device does not revoke it in Google AI Studio.
 
-    read -rs -p 'Gemini key ' GEMINI_API_KEY
-    export GEMINI_API_KEY
-    node server/start.mjs
+The demo sends the selected input or a question and up to 30 matching excerpts directly to Google using gemini-3.5-flash-lite. Review generated results. Local storage and search do not require a key. Client-side keys are for personal testing only. Never distribute a shared key. The Node gateway remains a separate reference implementation and is unused by this app.
 
-The gateway listens on loopback port 8791. Use a private HTTPS reverse proxy with a request limit of at least 12 MB and timeout above 75 seconds. Pass only its HTTPS origin into Flutter.
-
-    flutter run --dart-define=BRAIN_SERVER=https://your-private-host.example
-
-In **Settings → Gemini connection**, enter the temporary server pairing token from the server console. To keep it across restarts use a strong random BRAIN_TOKEN server environment variable of at least 24 characters. Keep GEMINI_API_KEY on the server only. GEMINI_MODEL defaults to gemini-3.5-flash-lite and can be changed to a model supporting structured JSON and the required input types. No credentials are bundled.
-
-The gateway uses one shared access token for a private installation. Do not expose this configuration as a public multi-tenant API. AI sends the selected input, or a question and up to 30 text excerpts, to the gateway and Google. Verify generated answers and dates. A note-specific question restricts retrieval to that note. Retrieval uses lexical ranking. The gateway tests run with node --test test/*.mjs and a simulated provider.
+Android demo builds have the package suffix .direct and separate local storage to preserve older installations. Keep the old app installed to retain its data.
 
 ## Optional integrations and limits
 
@@ -58,7 +50,7 @@ The gateway uses one shared access token for a private installation. Do not expo
 
     python3 -m pip install pymupdf
     python3 tools/compare.py
-    flutter build apk --debug --dart-define=BRAIN_SERVER=https://your-private-host.example
+    flutter build apk --debug
 
 After successful Flutter tests, build/screens contains the 48 fixture renders. The comparison script places each render alongside its source page in build/side-by-side.pdf. This is a manual design review aid. Mock data is confined to tests. An optional manual GitHub Actions workflow is included for a repository with this directory at its root. It runs checks, produces the comparison PDF and builds a debug APK. No code has been pushed or deployed.
 

@@ -1,0 +1,51 @@
+"""Generate platform scaffolding once, leaving the application source untouched."""
+import pathlib,subprocess,shutil,tempfile,plistlib
+root=pathlib.Path(__file__).resolve().parents[1]
+with tempfile.TemporaryDirectory() as tmp:
+ p=pathlib.Path(tmp)/'second_brain'
+ subprocess.run(['flutter','create','--no-pub','--org','com.bilvok','--platforms=android,ios',str(p)],check=True)
+ for name in ['android','ios']:
+  if not (root/name).exists():shutil.copytree(p/name,root/name)
+def replace(p,old,new):
+ if old not in p.read_text():raise RuntimeError('Check generated template: '+str(p))
+ p.write_text(p.read_text().replace(old,new))
+main=root/'android/app/src/main'
+manifest=main/'AndroidManifest.xml'
+if 'android.permission.RECORD_AUDIO' not in manifest.read_text():
+ replace(manifest,'<application','''<uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+    <application''')
+ manifest.write_text(manifest.read_text().replace('android:label="second_brain"','android:label="Second Brain"'))
+activity=next(main.rglob('MainActivity.kt'))
+activity.write_text(activity.read_text().replace('FlutterActivity','FlutterFragmentActivity'))
+for style in (main/'res').rglob('styles.xml'):
+ import re
+ style.write_text(re.sub(r'parent="@android:style/Theme\.[^"]+"','parent="Theme.AppCompat.DayNight.NoActionBar"',style.read_text()))
+gradle=root/'android/app/build.gradle.kts'
+if gradle.exists() and 'androidx.appcompat:appcompat' not in gradle.read_text():
+ gradle.write_text(gradle.read_text().replace('minSdk = flutter.minSdkVersion','minSdk = maxOf(24, flutter.minSdkVersion)')+'\ndependencies { implementation("androidx.appcompat:appcompat:1.7.0") }\n')
+info=root/'ios/Runner/Info.plist'
+data=plistlib.loads(info.read_bytes())
+data.update(CFBundleDisplayName='Second Brain',NSMicrophoneUsageDescription='Record a voice memory for review.',NSFaceIDUsageDescription='Unlock your saved memories on launch.',NSPhotoLibraryUsageDescription='Select an image to analyse.')
+info.write_bytes(plistlib.dumps(data))
+if 'ScheduledNotificationReceiver' not in manifest.read_text():
+ replace(manifest,'<application','<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application')
+ replace(manifest,'</application>',"""<receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+          <intent-filter>
+            <action android:name="android.intent.action.BOOT_COMPLETED"/>
+            <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+          </intent-filter>
+        </receiver>
+    </application>""")
+if gradle.exists() and 'desugar_jdk_libs' not in gradle.read_text():
+ replace(gradle,'compileOptions {','compileOptions {\n        isCoreLibraryDesugaringEnabled = true')
+ with gradle.open('a') as f:f.write('\ndependencies { coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5") }\n')
+delegate=root/'ios/Runner/AppDelegate.swift'
+if delegate.exists() and 'UNUserNotificationCenter.current().delegate' not in delegate.read_text():
+ s=delegate.read_text().replace('import UIKit','import UIKit\nimport UserNotifications')
+ if 'return super.application(' in s:
+  s=s.replace('return super.application(', 'UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate\n    return super.application(',1)
+ delegate.write_text(s)
+subprocess.run(['flutter','pub','get'],cwd=root,check=True)

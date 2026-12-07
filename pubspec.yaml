@@ -1,0 +1,42 @@
+name: second_brain
+description: A native, local-first personal memory assistant.
+publish_to: none
+version: 0.2.0+2
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+  flutter: '>=3.32.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: 2.6.1
+  hooks_riverpod: 2.6.1
+  flutter_hooks: ">=0.20.5 <0.22.0"
+  flutter_svg: ^2.2.0
+  intl: ^0.20.2
+  path_provider: ^2.1.5
+  file_picker: ^10.3.3
+  record: ^6.1.2
+  audioplayers: ^6.5.0
+  local_auth: ^2.3.0
+  cryptography: ^2.7.0
+  flutter_secure_storage: ^9.2.4
+  flutter_local_notifications: 19.5.0
+  timezone: ^0.10.1
+  purchases_flutter: ^8.10.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/orb.png
+    - assets/icons/
+    - assets/Lucide-LICENSE.txt
+    - assets/copyright
+    - assets/Apache-2.0
+  fonts:
+    - family: BrainSans
+      fonts:
+        - asset: assets/Regular.ttf
+        - asset: assets/Semibold.ttf
+          weight: 600

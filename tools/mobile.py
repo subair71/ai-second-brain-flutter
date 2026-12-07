@@ -55,3 +55,22 @@ subprocess.run(['flutter','pub','get'],cwd=root,check=True)
 # CI debug signing keys rotate. Keep the original workspace installed alongside the demo.
 if 'applicationIdSuffix = ".gym.v050"' not in gradle.read_text():
  replace(gradle,'defaultConfig {','defaultConfig {\n        applicationIdSuffix = ".gym.v050"')
+
+# The pinned SQLite plugin's API 32 target predates Flutter's AndroidX dependencies.
+# Only change the project-local copy. Leave the shared pub cache untouched.
+import json,re,urllib.parse
+cfg=root/'.dart_tool/package_config.json'
+pkg=next(x for x in json.loads(cfg.read_text())['packages'] if x['name']=='sqlite3_flutter_libs')
+src=pathlib.Path(urllib.parse.unquote(urllib.parse.urlparse(urllib.parse.urljoin(cfg.as_uri(),pkg['rootUri'])).path))
+local=root/'.dart_tool/gym_sqlite_plugin'
+if src.resolve()!=local.resolve():
+ shutil.copytree(src,local,dirs_exist_ok=True)
+script=local/'android/build.gradle'
+updated,num=re.subn(r'(compileSdk(?:Version)?\s*(?:=\s*)?)32\b',r'\g<1>36',script.read_text())
+if not num and not re.search(r'compileSdk(?:Version)?\s*(?:=\s*)?36\b',updated):
+ raise RuntimeError('Review SQLite Android compile SDK')
+script.write_text(updated)
+override=root/'pubspec_overrides.yaml'
+if not override.exists():
+ override.write_text('dependency_overrides:\n  sqlite3_flutter_libs:\n    path: .dart_tool/gym_sqlite_plugin\n')
+subprocess.run(['flutter','pub','get'],cwd=root,check=True)

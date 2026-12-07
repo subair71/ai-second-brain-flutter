@@ -8,6 +8,9 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 import '../domain/models.dart';
 import '../application/providers.dart';
+import '../domain/gym.dart';
+import '../application/gym_providers.dart';
+part 'gym.dart';
 part 'ui.dart';
 part 'entry.dart';
 part 'memories.dart';
@@ -88,5 +91,6 @@ Widget screen(int id,[Object? data])=>switch(id){
   37=>const AgendaPage(37),38=>AgendaPage(38,data),39=>const AgendaPage(39),
   40=>const AccountPage(40),41=>const AccountPage(41),42=>const AccountPage(42),43=>const AccountPage(43),
   44=>const AccountPage(44),45=>const AccountPage(45),46=>const AccountPage(46),47=>const AccountPage(47),48=>const AccountPage(48),
+  49=>const GymChat(),50=>gymDetails(data),
   _=>throw ArgumentError.value(id)
 };

@@ -37,7 +37,7 @@ class AssistantPage extends HookConsumerWidget {
         gap(),Wrap(spacing:8,children:[chip('Set reminder',tap:()=>openTask()),chip('Copy answer',tap:(){Clipboard.setData(ClipboardData(text:a.text));say('Copied');})])],
         bottom:col([composer,gap(6),small('Check important details against your original notes.')]));
     }
-    return frame([top('Ask AI',right:circle('History',()=>go(31))),orb(168),accent('What’s on\nyour ','mind?',center:true),gap(11),
+    return frame([top('Ask AI',right:circle('History',()=>go(31))),gymLink(),gap(12),orb(132),accent('What’s on\nyour ','mind?',center:true),gap(11),
       desc(note==null?'Ask a question about your saved notes.':'Only “${note.title}” will be used.',center:true),gap(20),
       rows([for(final x in [('Wallet','Who owes me money?',mint),('Calendar','What’s coming up today?',peach),('FileText','Summarise the proposal',sky)])
         item(x.$1,x.$2,'',()=>text.text=x.$2,color:x.$3)]),gap(13),

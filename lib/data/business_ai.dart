@@ -21,6 +21,9 @@ class BusinessPlanner implements GymInterpreter{
    final now=DateTime.now();
    final choices={for(final m in sector.reports)m.name:m.title};
    final catalog=switch(sector){
+     Sector.hotel=>'Rooms Room 101 to Room 124, types Standard, Deluxe, Suite, Family. Occupancy as percent, available rooms are vacant. Use kitchen for food orders, tables for dining.',
+     Sector.consultancy=>'Services: $advice. Consultants: ${cleaners.take(4).toList()}. Pending are scheduled cases.',
+     Sector.grocery=>'Products: $groceries. Expiry means within seven days. Stock below 20 is low.',
      Sector.trading=>'Products: $products. Stock is end-of-day units. Low stock means below 20.',
      Sector.cleaning=>'Services: $services. Cleaners: $cleaners. Staff includes all on duty. Pending means scheduled.',
      _=>'Sites: $sites. Progress is end-of-day completion percent. Workers counts worker-days.'
@@ -29,14 +32,14 @@ class BusinessPlanner implements GymInterpreter{
    final fields={
      'measure':pick([...choices.keys,'repeat','unknown']),
      'period':pick('default today yesterday week lastWeek twoWeeks month lastMonth compare sixMonths year custom'.split(' ')),
-     'group':pick(['none','day','month','client','item',if(sector==Sector.cleaning)'person']),
+     'group':pick(['none','day','month','client','item',if([Sector.cleaning,Sector.consultancy,Sector.hotel].contains(sector))'person']),
      'order':pick(['default','asc','desc']),
      for(final f in ['filter','start','end','transcript'])f:{'type':'STRING'},
      for(final f in ['ml','pdf','chart'])f:{'type':'BOOLEAN'},
      'limit':{'type':'INTEGER'}
    };
    final res=await send(DirectGemini.endpoint,{'x-goog-api-key':credential},{
-     'systemInstruction':{'parts':[{'text':'''Plan one read-only query for a fictional ${sector.title} business, AED. Call queryBusiness only. Never supply SQL or numbers as answers. Transcribe exactly into transcript. ml true for Malayalam or Manglish. Data ${dayKey(historyStart(now))} through ${dayKey(now)}. year = rolling 12 months, month/week to date, compare previous vs current month grouped by month, custom ISO start and end inclusive. Options: ${jsonEncode(choices)}. sales = invoiced revenue, paid = receipts against invoices issued in range, dues = outstanding against those invoices, profit = sales minus recorded costs. $catalog. Clients: ${sector==Sector.construction?clients.take(6).toList():clients}. Filter is one exact English catalog name or reference ID, empty for all. Group item for products, services or projects, person for cleaners, client for customers, month/day for time series, none for detail. For rankings use group, order desc or asc, limit N, otherwise limit 0. Use pdf for PDF request, chart for charts. Previous context ${jsonEncode(prior?.context)}. Resolve follow-ups. repeat only for same query as PDF or chart. Unknown for other industries, writes, unsupported filters, or unavailable facts.''' }]},
+     'systemInstruction':{'parts':[{'text':'''Plan one read-only query for a fictional ${sector.title} business, AED. Call queryBusiness only. Never supply SQL or numbers as answers. Transcribe exactly into transcript. ml true for Malayalam or Manglish. Data ${dayKey(historyStart(now))} through ${dayKey(now)}. year = rolling 12 months, month/week to date, compare previous vs current month grouped by month, custom ISO start and end inclusive. Options: ${jsonEncode(choices)}. sales = invoiced revenue, paid = receipts against invoices issued in range, dues = outstanding against those invoices, profit = sales minus recorded costs. $catalog. Clients: ${sector==Sector.construction?clients.take(6).toList():clients}. Register reports ${sector.registers.map((m)=>m.name).join(',')} list dated entries; filter by a single subject or stage, no grouping. For other reports filter is one exact English catalog name or reference ID, empty for all. Group item for products, services or projects, person for cleaners, client for customers, month/day for time series, none for detail. For rankings use group, order desc or asc, limit N, otherwise limit 0. Use pdf for PDF request, chart for charts. Previous context ${jsonEncode(prior?.context)}. Resolve follow-ups. repeat only for same query as PDF or chart. Unknown for other industries, writes, unsupported filters, or unavailable facts.''' }]},
      'contents':[{'role':'user','parts':[if(voice==null){'text':text}else{'inlineData':{'mimeType':voice.mime,'data':base64Encode(voice.bytes)}}]}],
      'tools':[{'functionDeclarations':[{'name':'queryBusiness','description':'Read one local report','parameters':{'type':'OBJECT','properties':fields,'required':['measure','period','transcript','pdf','ml']}}]}],
      'toolConfig':{'functionCallingConfig':{'mode':'ANY','allowedFunctionNames':['queryBusiness']}}

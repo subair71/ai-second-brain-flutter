@@ -36,12 +36,12 @@ jobs:
         run: |
           set -eu
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-debug.apk dist/Bilvok-AI-0.6.0-debug.apk
-          apk=dist/Bilvok-AI-0.6.0-debug.apk
+          cp build/app/outputs/flutter-apk/app-debug.apk dist/Bilvok-AI-0.7.0-debug.apk
+          apk=dist/Bilvok-AI-0.7.0-debug.apk
           tools_dir=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools_dir/apksigner" verify --verbose --print-certs "$apk"
           "$tools_dir/aapt" dump badging "$apk" > dist/badging.txt
-          grep -F "package: name='com.bilvok.second_brain.business.v060'" dist/badging.txt
+          grep -F "package: name='com.bilvok.second_brain.business.v070'" dist/badging.txt
           grep -E "^native-code:|^sdkVersion:|^launchable-activity:" dist/badging.txt
           unzip -tq "$apk"
           unzip -p "$apk" assets/flutter_assets/assets/orb.png | cmp - assets/orb.png
@@ -54,5 +54,5 @@ jobs:
         run: |
           set -eu
           tag="debug-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Bilvok AI 0.6.0 · Android debug #$GITHUB_RUN_NUMBER" --notes "Private test build from $GITHUB_SHA. Install the APK on Android. The checksum and Flutter screen renders are attached." dist/*.apk dist/SHA256SUMS.txt dist/native-screen-renders.zip
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Bilvok AI 0.7.0 · Android debug #$GITHUB_RUN_NUMBER" --notes "Private test build from $GITHUB_SHA. Install the APK on Android. The checksum and Flutter screen renders are attached." dist/*.apk dist/SHA256SUMS.txt dist/native-screen-renders.zip
           gh release view "$tag" --json assets,url,isDraft --jq '{url,isDraft,assets:[.assets[] | {name,size,state,digest}]}'

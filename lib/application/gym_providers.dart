@@ -8,6 +8,8 @@ import 'providers.dart';
 import '../domain/business.dart';
 import '../data/business_ai.dart';
 import '../data/business_store.dart';
+import '../data/desk.dart';
+final deskProvider=Provider.family<Desk,Sector>((ref,s)=>ref.watch(sectorData(s)) as Desk);
 
 final gymDataProvider=Provider<GymData>((ref){final db=DemoGym();ref.onDispose(db.close);return db;});
 final gymInterpreterProvider=Provider<GymInterpreter>((ref)=>GeminiGym(ref.watch(geminiKeysProvider).read));

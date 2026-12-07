@@ -30,6 +30,10 @@ Future<Attachment> gymPdf(GymReport r)async{
      pw.SizedBox(height:6),pw.Text('${r.date}    |    20:30 snapshot    |    ${r.rows.length} rows'),
      pw.SizedBox(height:14),
      pw.Container(color:ink,padding:const pw.EdgeInsets.all(11),child:pw.Text('${r.caption}    /    ${r.metric}',style:pw.TextStyle(color:PdfColors.white,fontSize:14))),
+     if(r.request.topic==GymTopic.pass)...[
+       pw.SizedBox(height:22),
+       pw.Center(child:pw.BarcodeWidget(barcode:pw.Barcode.qrCode(),data:'BILVOK-DEMO|${r.metric.split(" ").first}|${r.rows[2].value}',width:140,height:140)),
+       pw.SizedBox(height:22)],
      if(chunk.isEmpty)pw.Text('No matching records.'),
      for(final e in chunk.asMap().entries)pw.Container(padding:const pw.EdgeInsets.all(8),color:e.key.isEven?PdfColor.fromHex('#F2F0FC'):PdfColors.white,
        child:pw.Row(mainAxisAlignment:pw.MainAxisAlignment.spaceBetween,children:[pw.Text(e.value.label,style:const pw.TextStyle(fontSize:10)),pw.Text(e.value.value,style:const pw.TextStyle(fontSize:10))])),

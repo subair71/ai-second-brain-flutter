@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:path_provider/path_provider.dart';
+import '../data/desk.dart';
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -27,6 +29,7 @@ final workspaceProvider=NotifierProvider<WorkspaceController,Workspace>(Workspac
 final lockedProvider=StateProvider((ref)=>false);
 final entryProvider=FutureProvider<int>((ref)async{
   final w=await ref.watch(storeProvider).read();
+  demoDirectory=(await getApplicationSupportDirectory()).path;
   ref.read(workspaceProvider.notifier).hydrate(w);
   final alarms=ref.read(alarmsProvider);
   if(alarms is DeviceAlarms){

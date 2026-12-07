@@ -10,7 +10,7 @@ import 'package:second_brain/domain/models.dart';
 
 void main(){
  final day=DateTime.utc(2026,12,8);
- for(final s in [Sector.trading,Sector.cleaning,Sector.construction]){
+ for(final s in Sector.values.where((s)=>s!=Sector.gym)){
    test('${s.title}: rolling year, invoice reconciliation, read isolation and PDF',()async{
      final db=BusinessStore(s);addTearDown(db.close);
      GymReport report(Measure m,{String group='day',String filter=''})=>db.report(WorkQuery(s,m,'demo',period:'year',group:group,filter:filter),day);

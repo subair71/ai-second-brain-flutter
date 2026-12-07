@@ -62,7 +62,7 @@ void main(){
  });
  test('All topics work and multipage PDF is generated',()async{
    for(final t in GymTopic.values){
-     final result=db.report(GymRequest(t,t.title,member:t==GymTopic.profile?'105':''),day);
+     final result=db.report(GymRequest(t,t.title,member:[GymTopic.profile,GymTopic.pass].contains(t)?'105':''),day);
      expect(result.reply,isNotEmpty);
    }
    Directory('build/screens').createSync(recursive:true);
@@ -94,20 +94,27 @@ void main(){
    await tester.pumpAndSettle();
    await tester.tap(find.text('Bilvok AI'));
    await capture('business-home');
-   for(final pair in [('Trading','Monthly sales trend'),('Cleaning','Today’s cleaning schedule'),('Construction','Progress by site')]){
-     await tester.ensureVisible(find.text(pair.$1));await tester.pumpAndSettle();
+   for(final pair in [('Trading','Monthly sales trend'),('Cleaning','Today’s cleaning schedule'),('Construction','Progress by site'),('Business Consultancy','Which cases are pending?'),('Grocery','What expires within a week?'),('Hotel','Which rooms are available?')]){
+     await tester.scrollUntilVisible(find.text(pair.$1),140,scrollable:find.byType(Scrollable).first);await tester.pumpAndSettle();
      await tester.tap(find.text(pair.$1));await capture('business-${pair.$1}');
      expect(find.text('Open report  ↗'),findsNothing);
-     await tester.ensureVisible(find.text(pair.$2));await tester.pumpAndSettle();
+     await tester.scrollUntilVisible(find.text(pair.$2),130,scrollable:find.byType(Scrollable).first);await tester.pumpAndSettle();
      await tester.tap(find.text(pair.$2));await capture('report-${pair.$1}');
      expect(find.text('Save PDF'),findsOneWidget);
      router.currentState!.pop();await tester.pumpAndSettle();
      router.currentState!.pop();await tester.pumpAndSettle();
    }
-   await tester.ensureVisible(find.text('Gym'));await tester.pumpAndSettle();
+   await tester.scrollUntilVisible(find.text('Gym'),130,scrollable:find.byType(Scrollable).first);await tester.pumpAndSettle();
    await tester.tap(find.text('Gym'));
    await capture('gym-chat');
-   await tester.ensureVisible(find.text('Did #105 visit this week?'));
+   await tester.tap(find.text('Member desk'));await capture('member-desk');
+   await tester.tap(find.text('Add member'));await tester.pumpAndSettle();
+   await tester.enterText(find.byType(TextField).at(1),'A Test');
+   await tester.enterText(find.byType(TextField).at(2),'000123456');
+   await tester.tap(find.text('Confirm'));await tester.pumpAndSettle();
+   expect(find.textContaining('#501  A Test'),findsOneWidget);
+   router.currentState!.pop();await tester.pumpAndSettle();
+   await tester.scrollUntilVisible(find.text('Did #105 visit this week?'),130,scrollable:find.byType(Scrollable).first);
    await tester.pumpAndSettle();
    await tester.tap(find.text('Did #105 visit this week?'));
    await capture('gym-checkins');
@@ -115,7 +122,7 @@ void main(){
    expect(find.text('Save PDF'),findsOneWidget);
    await tester.tap(find.text('Ask another question'));await tester.pumpAndSettle();
    expect(find.text('Open report  ↗'),findsOneWidget);
-   await tester.ensureVisible(find.text('Six-month growth'));
+   await tester.scrollUntilVisible(find.text('Six-month growth'),130,scrollable:find.byType(Scrollable).first);
    await tester.pumpAndSettle();
    await tester.tap(find.text('Six-month growth'));
    await capture('gym-growth');

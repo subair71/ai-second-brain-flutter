@@ -4,7 +4,7 @@ Widget gymDetails(Object? data){
  return GymDetails(pair.$1,pair.$2);
 }
 
-Widget gymLink()=>card(item('AudioLines','Bilvok AI','Trading, Cleaning, Construction & Gym',()=>go(51),color:mint),padding:10);
+Widget gymLink()=>card(item('AudioLines','Bilvok AI','7 businesses · Reports & operations',()=>go(51),color:mint),padding:10);
 class GymChat extends HookConsumerWidget{
  final Sector sector;
  const GymChat({super.key,required this.sector});
@@ -74,15 +74,16 @@ class GymChat extends HookConsumerWidget{
      timer.value?.cancel();active.value=false;recording.value=false;await device.recorder.cancel();
    });
    void choose(GymTopic topic){
-     if(topic==GymTopic.profile){input.text='Member number 105';return;}
+     if(topic==GymTopic.profile||topic==GymTopic.pass){openDesk(sector);return;}
      showReport(GymRequest(topic,topic.title));
    }
    return frame([
      if(recording.value)...[gap(32),orb(172),gap(12),wave(),gap(),desc('Speak now. Audio is sent when you stop or after 30 seconds.',center:true)]else...[
-     top('${sector.title} Assistant',right:circle('KeyRound',()=>showDialog<void>(context:context,builder:(_)=>const GeminiDialog()))),
+     top(sector==Sector.consultancy?'Consultancy AI':'${sector.title} Assistant',right:circle('KeyRound',()=>showDialog<void>(context:context,builder:(_)=>const GeminiDialog()))),
      banner([txt(sector.company.toUpperCase(),size:11,spacing:1.5,bold:true,color:white),gap(10),
        txt(sector.headline,size:24,color:white,bold:true),gap(8),
        txt(gym?'12 months  /  10 trainers':'12 months  /  AED',size:14,color:white)],size:144),
+     gap(10),card(item('Layers',sector.deskTitle,gym?'Profiles, passes, visits & payments':'Manage today’s records and registers',()=>openDesk(sector),color:mint),padding:10),
      gap(12),small('Sample data · English / മലയാളം. Questions and previous filters go to Gemini. Audio sends on stop or after 30 seconds.'),
      Row(children:[Expanded(child:txt('Speak answers',bold:true)),Switch(value:speak,onChanged:(v)=>ref.read(gymVoiceProvider.notifier).state=v)]),
      if(history.isNotEmpty)...[
@@ -104,7 +105,7 @@ class GymChat extends HookConsumerWidget{
      button('Stop & send',mic,icon:'Mic'),action('Discard recording',cancel)
    ]):col([
      button('Tap to speak',mic,icon:'Mic'),gap(8),
-     Row(children:[Expanded(child:field(input,'Ask about ${sector.title.toLowerCase()}')),wide(8),circle('ArrowUp',()=>run(ref,()=>ask(null)))])
+     Row(children:[Expanded(child:field(input,'Ask a question')),wide(8),circle('ArrowUp',()=>run(ref,()=>ask(null)))])
    ]));
  }
 }
@@ -139,7 +140,7 @@ class GymDetails extends HookConsumerWidget{
    },[]);
    return frame([top('${r.business} report',right:IconButton(tooltip:'Read aloud',onPressed:read,icon:const Icon(Icons.volume_up_rounded))),
      small('DEMO  ·  ${r.date}  ·  20:30'),gap(14),title(r.heading),gap(12),
-     card(col([txt(r.metric,size:29,bold:true,color:purple),small(r.caption)]),color:lavender),
+     card(col([txt(r.metric,size:r.metric.length>14?21:29,bold:true,color:purple),small(r.caption)]),color:lavender),
      gap(14),small(r.request.words),gap(8),txt(r.reply,bold:true),
      if(r.bars.isNotEmpty)...[head('Breakdown'),card(col([
        for(var i=0;i<math.min(12,r.bars.length);i++)...[

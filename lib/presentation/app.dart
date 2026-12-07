@@ -12,6 +12,7 @@ import '../domain/gym.dart';
 import '../application/gym_providers.dart';
 import '../domain/business.dart';
 part 'business.dart';
+part 'desk.dart';
 part 'gym.dart';
 part 'ui.dart';
 part 'entry.dart';

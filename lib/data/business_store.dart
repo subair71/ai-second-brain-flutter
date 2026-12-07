@@ -2,6 +2,9 @@ import 'package:sqlite3/sqlite3.dart';
 import '../domain/business.dart';
 import '../domain/gym.dart';
 
+import 'desk.dart';
+const groceries=['Rice','Milk','Eggs','Apples','Bread','Yogurt','Tomatoes','Tea','Coffee','Flour','Juice','Dates'];
+const advice=['Company setup','Trade licence','Visa renewal','Tax filing','Accounting','Advisory'];
 const clients=['Atlas Foods','Palm Retail','Oasis Mart','Sky Hotel','Cedar Homes','Al Noor','Pearl Office','Falcon LLC','Nova Suites','Metro Cafe','Bay Group','Sand Tower'];
 const products=['Safety boots','Gloves','Toolbox','Cable reel','Paint','LED panel','Drill','Tiles','Hose','Valve','Tape','Pump'];
 const cleaners=['Sara','Amina','Ravi','Nadia','Mary','Amal','Lina','Adil','Maya','Noor','Sam','Asha'];
@@ -16,12 +19,24 @@ Database _seed(Sector s,DateTime day){
  final first=historyStart(day),last=dateOnly(day);
  for(var d=first;!d.isAfter(last);d=d.add(const Duration(days:1))){
    final dt=dayKey(d),n=d.difference(first).inDays,age=last.difference(d).inDays;
-   for(int i=0;i<(s==Sector.construction?6:12);i++){
+   for(int i=0;i<(s==Sector.construction?6:s==Sector.hotel?24:12);i++){
      final k=n*137+i*83+n*i*13;
      final client=clients[(n+i*5)%12];
      final id='${s.name[0].toUpperCase()}${10001+n*12+i}';
      int paid(int sale)=>age<48&&k%5==0?sale~/2:sale;
-     if(s==Sector.trading){
+     if(s==Sector.grocery){
+       final units=3+k%27,price=4+i*2,sale=units*price;
+       insert.execute([dt,client,groceries[i],'','Sold',units,sale,paid(sale),units*(price-2),1+(i*11+age)%39,0,5+(i*17+age*3)%90,id]);
+     }else if(s==Sector.consultancy){
+       final scheduled=age<5&&i%3==0;
+       final hours=1+k%5,sale=scheduled?0:hours*270;
+       insert.execute([dt,client,advice[(n+i)%6],cleaners[i%4],scheduled?'Scheduled':'Completed',hours,sale,paid(sale),hours*95,0,0,0,id]);
+     }else if(s==Sector.hotel){
+       final state=(n*7+i*3)%11;
+       final status=state<2?'Available':state<4?'Checked out':'Occupied';
+       final sale=state<2?0:220+(i%4)*90;
+       insert.execute([dt,state<2?'':clients[i%12],'Room ${101+i}',['Standard','Deluxe','Suite','Family'][i%4],status,status=='Occupied'?1:0,sale,state<4?sale:paid(sale),state<2?0:85,0,0,0,id]);
+     }else if(s==Sector.trading){
        final units=1+k%16,sale=units*(15+i*11),onHand=4+(i*17+age*3)%90;
        insert.execute([dt,client,products[i],'','Sold',units,sale,paid(sale),units*(9+i*7),0,0,onHand,id]);
      }else if(s==Sector.cleaning){
@@ -37,12 +52,34 @@ Database _seed(Sector s,DateTime day){
      }
    }
  }
+ db.execute('CREATE TABLE tickets(kind TEXT,dt TEXT,subject TEXT,note TEXT,amount INTEGER,due TEXT,stage TEXT)');
+ final add=db.prepare('INSERT INTO tickets VALUES(?,?,?,?,?,?,?)');
+ for(final m in s.registers){
+   for(int n=0;n<365;n+=7){
+     final i=n~/7;
+     final subject=switch(s){Sector.construction=>sites[i%6],Sector.grocery=>groceries[i%12],Sector.hotel=>[Measure.kitchen,Measure.tables,Measure.events].contains(m)?'Table ${i%8+1}':'Room ${101+i%24}',Sector.trading=>products[i%12],_=>clients[i%12]};
+     final note=switch(m){
+       Measure.kitchen||Measure.service=>['Breakfast x 2','Rice bowl x 1','Coffee x 3'][i%3],
+       Measure.safety||Measure.snags=>['Scaffold review','Floor marking','Site access'][i%3],
+       Measure.materialsReq||Measure.boq=>['Cement 50 bags','Tiles 120 sqm','Steel 2 tons'][i%3],
+       Measure.documents=>['Trade licence','Application form','Address proof'][i%3],
+       Measure.roster||Measure.transport=>'${cleaners[i%12]} / 08:00',
+       _=>'${m.title} #${100+i}'
+     };
+     add.execute([m.name,dayKey(last.subtract(Duration(days:n))),subject,note,25+(i*13)%400,dayKey(last.add(Duration(days:3-n))),m.stages[i%3]]);
+   }
+ }
+ add.dispose();
  db.execute('CREATE INDEX byDate ON ledger(dt); COMMIT; PRAGMA query_only=ON;');
  }finally{insert.dispose();}
  return db;
 }
 
-class BusinessStore implements GymData {
+class BusinessStore with Desk implements GymData {
+ @override Database open(DateTime day){
+   if(_db==null||_date!=dayKey(day)){close();_db=openSnapshot(sector,day,()=>_seed(sector,day));_date=dayKey(day);}
+   return _db!;
+ }
  final Sector sector;
  BusinessStore(this.sector);
  Database? _db;
@@ -54,7 +91,12 @@ class BusinessStore implements GymData {
    final (from,to)=datesFor(q,day);
    final hi=dayKey(to),lo=m.snapshot?hi:dayKey(from);
    final date=lo==hi?hi:'$lo - $hi';
-   if(_db==null||_date!=dayKey(day)){close();_db=_seed(sector,day);_date=dayKey(day);}
+   final db=open(day);
+   if(m.flow.isNotEmpty){
+     final records=db.select('''SELECT * FROM tickets WHERE kind=? AND dt BETWEEN ? AND ? AND instr(lower(subject||' '||note||' '||stage),lower(?))>0 ORDER BY dt DESC,rowid DESC''',[m.name,lo,hi,q.filter]);
+     final rows=<GymRow>[for(final t in records.take(q.limit>0?q.limit:records.length))(label:'${t["dt"]} ${t["subject"]}',value:'${t["stage"]} / AED ${t["amount"]}')];
+     return GymReport(q,date,rows,'${rows.length}',q.malayalam?'${m.ml}: ${rows.length}':'${m.title}: ${rows.length}. ${rows.isEmpty?"":rows.first.label+" "+rows.first.value}','Register entries');
+   }
    final args=<Object?>[lo,hi];
    final where=<String>['dt BETWEEN ? AND ?'];
    if(q.filter.isNotEmpty){
@@ -62,32 +104,36 @@ class BusinessStore implements GymData {
      args.addAll(List.filled(4,q.filter.trim().toLowerCase()));
    }
    final condition=switch(m){
-     Measure.low=>'level<20',Measure.bookings=>"status!='Absent'",Measure.completed=>"status='Completed'",Measure.pending=>"status='Scheduled'",Measure.cancelled=>"status='Cancelled'",Measure.absent=>"status='Absent'",Measure.staff=>"status!='Absent'",Measure.dues=>'revenue>paid',Measure.paid||Measure.sales=>'revenue>0',_=>'1=1'
+     Measure.expiry=>'materials<=7',Measure.occupied=>"status='Occupied'",Measure.vacant=>"status='Available'",Measure.arrivals=>"status='Occupied'",Measure.departures=>"status='Checked out'",Measure.low=>'level<20',Measure.bookings=>"status!='Absent'",Measure.completed=>"status='Completed'",Measure.pending=>"status='Scheduled'",Measure.cancelled=>"status='Cancelled'",Measure.absent=>"status='Absent'",Measure.staff=>"status!='Absent'",Measure.dues=>'revenue>paid',Measure.paid||Measure.sales=>'revenue>0',_=>'1=1'
    };
    where.add(condition);
    final value=switch(m){
-     Measure.progress||Measure.stock||Measure.low=>'level',Measure.units||Measure.workers=>'qty',Measure.sales=>'revenue',Measure.dues=>'revenue-paid',Measure.paid=>'paid',Measure.cost=>'cost',Measure.profit=>'revenue-cost',Measure.materials=>'materials',Measure.labour=>'labour',_=>'1'
+     Measure.progress||Measure.stock||Measure.low=>'level',Measure.occupancy||Measure.hours||Measure.units||Measure.workers=>'qty',Measure.sales=>'revenue',Measure.dues=>'revenue-paid',Measure.paid=>'paid',Measure.cost=>'cost',Measure.profit=>'revenue-cost',Measure.materials=>'materials',Measure.labour=>'labour',_=>'1'
    };
-   final permitted=['none','day','month','client','item',if(sector==Sector.cleaning)'person'];
+   final permitted=['none','day','month','client','item',if([Sector.cleaning,Sector.consultancy,Sector.hotel].contains(sector))'person'];
    if(!permitted.contains(q.group)||q.limit<0||q.limit>500||!['default','asc','desc'].contains(q.order))throw Exception('Unsupported grouping or ranking.');
-   final g=m.snapshot?'item':q.group!='none'?q.group:q.chart||q.period=='compare'?(to.difference(from).inDays>31||q.period=='compare'?'month':'day'):'none';
+   final g=m==Measure.expiry?'none':m.snapshot?'item':q.group!='none'?q.group:q.chart||q.period=='compare'?(to.difference(from).inDays>31||q.period=='compare'?'month':'day'):'none';
    final grouped=g!='none';
    final key=switch(g){
      'month'=>'substr(dt,1,7)','day'=>'dt','client'=>'client','item'=>'item','person'=>'person',
      _=>switch(sector){
-       Sector.cleaning=>"dt||' '||person||' '||status||' '||client||' '||item",
+       Sector.hotel=>"dt||' '||item||' '||client||' '||status",
+       Sector.grocery=>m==Measure.expiry?"item||' / '||materials||' days left'":"ref||' '||dt||' '||item",
+       Sector.consultancy||Sector.cleaning=>"dt||' '||person||' '||status||' '||client||' '||item",
        Sector.construction=>"dt||' '||item",_=>"ref||' '||dt||' '||client||' '||item"
      }
    };
    final order=q.order=='asc'?'v ASC,k':q.order=='desc'?'v DESC,k':grouped?'k':'dt DESC,ref';
-   final data=_db!.select("SELECT $key AS k,${grouped?'sum($value)':value} AS v FROM ledger WHERE ${where.join(' AND ')} ${grouped?'GROUP BY k':''} ORDER BY $order ${q.limit>0?'LIMIT ${q.limit}':''}",args);
+   final scalar=m==Measure.occupancy?(grouped?'CAST(round(avg(qty)*100) AS INTEGER)':'qty*100'):grouped?'sum($value)':value;
+   final data=_db!.select("SELECT $key AS k,$scalar AS v FROM ledger WHERE ${where.join(' AND ')} ${grouped?'GROUP BY k':''} ORDER BY $order ${q.limit>0?'LIMIT ${q.limit}':''}",args);
    final numbers=[for(final row in data)row['v'] as int];
    final sum=numbers.fold<int>(0,(a,b)=>a+b);
-   final mean=m==Measure.progress;
+   final mean=m==Measure.progress||m==Measure.occupancy;
    String format(int v)=>m.money?'AED $v':mean?'$v%':'$v';
-   final metric=numbers.isEmpty?'0':mean?format((sum/numbers.length).round()):m==Measure.low?'${numbers.length}':format(sum);
+   final rate=m==Measure.occupancy?db.select("SELECT coalesce(round(avg(qty)*100),0) AS rate FROM ledger WHERE ${where.join(' AND ')}",args).first['rate'] as num:0;
+   final metric=numbers.isEmpty?'0':m==Measure.occupancy?format(rate.toInt()):mean?format((sum/numbers.length).round()):m==Measure.low?'${numbers.length}':format(sum);
    final rows=<GymRow>[for(final row in data)(label:row['k'].toString().trim(),value:format(row['v'] as int))];
-   final cap=mean?'Average completion':m==Measure.low?'Products below 20 units':m==Measure.workers&&lo!=hi?'Worker-days':(m==Measure.staff||m==Measure.absent)&&lo!=hi?'Staff-days':m==Measure.dues?'Unpaid on invoices in range':m.title;
+   final cap=m==Measure.occupancy?'Occupancy rate':mean?'Average completion':m==Measure.low?'Products below 20 units':m==Measure.workers&&lo!=hi?'Worker-days':(m==Measure.staff||m==Measure.absent)&&lo!=hi?'Staff-days':m==Measure.dues?'Unpaid on invoices in range':m.title;
    final first=rows.isNotEmpty&&(!grouped||q.order!='default'||rows.length==1)?' ${rows.first.label} · ${rows.first.value}.':'';
    final reply=rows.isEmpty?(q.malayalam?'ചേരുന്ന രേഖകൾ ഇല്ല.':'No matching records.'):q.malayalam?'${m.ml} $metric.$first':'$cap: $metric.$first';
    return GymReport(q,date,rows,metric,reply,cap,bars:grouped?numbers:const [],amount:m.money?sum:null);

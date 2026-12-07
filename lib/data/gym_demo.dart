@@ -2,21 +2,27 @@ import 'package:sqlite3/sqlite3.dart';
 import '../domain/gym.dart';
 import 'gym_seed.dart';
 
-class DemoGym implements GymData{
+import 'desk.dart';
+import '../domain/business.dart';
+class DemoGym with Desk implements GymData{
+ @override Sector get sector=>Sector.gym;
+ @override Database open(DateTime day){
+   if(_db==null||_day!=dayKey(day)){close();_db=openSnapshot(sector,day,()=>seedGym(day));_day=dayKey(day);}
+   return _db!;
+ }
  Database? _db;
  String _day='';
  void close(){_db?.dispose();_db=null;}
  @override GymReport report(GymRequest q,DateTime day){
    final today=dayKey(day);
-   if(_db==null||_day!=today){close();_db=seedGym(day);_day=today;}
-   final db=_db!;
+   final db=open(day);
    final t=q.topic,ml=q.malayalam;
    final (from,to)=datesFor(q,day);
    final lo=dayKey(from),hi=dayKey(to);
    final span=lo==hi?lo:'$lo - $hi';
    final member=q.member.trim().replaceFirst(RegExp(r'^#'),'');
    final person=member.isEmpty?null:db.select('SELECT * FROM members WHERE id=? OR lower(name)=lower(?)',[int.tryParse(member)??-1,member]);
-   if(person!=null&&person.length!=1)throw Exception('No exact member match. Use a registration number from 1 to 500.');
+   if(person!=null&&person.length!=1)throw Exception('No exact member match. Use a registration number from the member desk.');
    final m=person?.first;
    final who=m==null?'':'#${m["id"]} ${m["name"]}';
    final args=<Object?>[];
@@ -34,6 +40,12 @@ class DemoGym implements GymData{
    if(external&&conditions.isNotEmpty)throw Exception('This report does not have a member or trainer filter.');
    if(!visit&&(q.after.isNotEmpty||q.before.isNotEmpty))throw Exception('Time filters apply to visits only.');
    if(q.category.isNotEmpty&&t!=GymTopic.expenses)throw Exception('Category applies to expenses only.');
+   if(t==GymTopic.pass){
+     if(m==null)throw Exception('Enter a member number for the pass.');
+     final active=(m['expires'] as String).compareTo(today)>=0;
+     final code=active?'Active':'Expired';
+     return GymReport(q,today,[(label:'Member',value:who),(label:'Plan',value:m['plan'] as String),(label:'Valid until',value:m['expires'] as String),(label:'Status',value:code)],who,ml?'$who അംഗത്വ പാസ്. $code.':'$who. $code until ${m["expires"]}.','Demo membership pass');
+   }
    if(t==GymTopic.profile){
      if(m==null)throw Exception('Please specify a member number.');
      final last=db.select('SELECT max(dt) AS lastDay FROM visits WHERE id=?',[m['id']]).first['lastDay'];

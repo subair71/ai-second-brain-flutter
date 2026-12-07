@@ -53,8 +53,8 @@ subprocess.run(['flutter','pub','get'],cwd=root,check=True)
 
 
 # CI debug signing keys rotate. Keep the original workspace installed alongside the demo.
-if 'applicationIdSuffix = ".business.v060"' not in gradle.read_text():
- replace(gradle,'defaultConfig {','defaultConfig {\n        applicationIdSuffix = ".business.v060"')
+if 'applicationIdSuffix = ".business.v070"' not in gradle.read_text():
+ replace(gradle,'defaultConfig {','defaultConfig {\n        applicationIdSuffix = ".business.v070"')
 
 # The pinned SQLite plugin's API 32 target predates Flutter's AndroidX dependencies.
 # Only change the project-local copy. Leave the shared pub cache untouched.

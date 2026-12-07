@@ -19,6 +19,7 @@ enum GymTopic {
   trials('Trial visits','ട്രയൽ സന്ദർശനങ്ങൾ','trial|ട്രയൽ'),
   leads('Enquiries','അന്വേഷണങ്ങൾ','enquir|inquir|lead|അന്വേഷണ'),
   peak('Peak hours','തിരക്കുള്ള സമയം','peak|busiest|തിരക്ക്|തിരക്കു'),
+  pass('Membership pass','അംഗത്വ പാസ്','membership pass|gym pass|മെമ്പർഷിപ്പ് പാസ്|ജിം പാസ്'),
   profile('Member profile','അംഗത്തിന്റെ വിവരങ്ങൾ','profile|who is|ആരാണ്|വിവരങ്ങൾ'),
   fees('Fee history','ഫീസ് വിവരങ്ങൾ','fee|ഫീസ്|ഫീസു'),
   expenses('Expenses','ചെലവ്','expenses|expense|cost|ചെലവ്|ചിലവ്'),
@@ -98,6 +99,7 @@ GymRequest? localGym(String input,GymRequest? previous){
  if(has('profit|ലാഭം'))t=GymTopic.profit;
  if(has('growth|വളർച്ച'))t=GymTopic.growth;
  if(has('fees?|paid|ഫീസ്|അടച്ച')&&member.isNotEmpty)t=GymTopic.fees;
+ if(has(r"\bpass\b|പാസ്"))t=GymTopic.pass;
  if(t==null&&(pdf||graph)&&previous!=null)return previous.copy(input,pdf:pdf,ml:ml,chart:graph||previous.chart);
  if(t==null&&member.isNotEmpty)t=GymTopic.profile;
  if(t==null)return null;

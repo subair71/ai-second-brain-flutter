@@ -48,7 +48,7 @@ class EntryPage extends HookConsumerWidget {
         rows([item('Mic','Microphone','Record a thought in your own voice.',null),item('Bell','Notifications','Get alerts for scheduled tasks.',null,color:peach),
           item('Image','Selected photos','Import a screenshot or receipt.',null,color:sky)]),gap(),hint('Change permissions later in your device settings.','Settings2')],
         bottom:col([button('Continue',finish),action('Review privacy settings',()=>go(6,true))]));
-      default:return frame([between(Align(alignment:Alignment.centerLeft,child:circle('User',()=>go(40))),circle('Bell',()=>go(11))),gap(42),orb(212),gap(12),title('What would you\nlike to remember?',center:true),gap(14),
+      default:return frame([between(Align(alignment:Alignment.centerLeft,child:press(Row(mainAxisSize:MainAxisSize.min,children:[circle('User',()=>go(40)),wide(8),txt('Settings',bold:true,color:purple)]),()=>go(40))),circle('Bell',()=>go(11))),gap(42),orb(212),gap(12),title('What would you\nlike to remember?',center:true),gap(14),
         desc('Start with a voice note or type a few words. Your memories will appear here.',center:true),gap(26),button('Record a thought',()=>go(13),icon:'Mic'),gap(12),
         button('Write a note',()=>go(15),icon:'PenLine',light:true)],tab:9);
     }
@@ -74,8 +74,8 @@ class Dashboard extends ConsumerWidget {
       rows([item('Sun','Your morning brief is ready',count,()=>go(10),color:peach),for(final t in today)item('Bell',t.title,clock(t.due),()=>go(38,t))]),
       label('Recent memories'),if(w.notes.isNotEmpty)rows(w.notes.take(4).map(memoryRow).toList())else hint('New memories will appear here.')],
       bottom:button('Back to home',()=>go(9),light:true));
-    final home=frame([Row(children:[press(CircleAvatar(radius:22,backgroundColor:lavender,child:txt(initials,bold:true,color:purple)),()=>go(40)),wide(),Expanded(child:col([txt(DateFormat('EEEE, d MMMM').format(now),bold:true),small('${now.timeZoneName}  ·  ${now.year}')])),circle('Bell',()=>go(11))]),
-      gap(20),accent('Good ${now.hour<12?"morning":now.hour<17?"afternoon":"evening"}${name.isEmpty?"":", "}',name.split(' ').first),gap(15),brief,gap(14),
+    final home=frame([Row(children:[Tooltip(message:'Settings',child:press(CircleAvatar(radius:22,backgroundColor:lavender,child:txt(initials,bold:true,color:purple)),()=>go(40))),wide(),Expanded(child:col([txt(DateFormat('EEEE, d MMMM').format(now),bold:true),small('${now.timeZoneName}  ·  ${now.year}')])),circle('Bell',()=>go(11))]),
+      gap(10),Align(alignment:Alignment.centerRight,child:action('Settings',()=>go(40))),gap(8),accent('Good ${now.hour<12?"morning":now.hour<17?"afternoon":"evening"}${name.isEmpty?"":", "}',name.split(' ').first),gap(15),brief,gap(14),
       press(card(Row(children:[icon('Sparkles',20,purple),wide(),Expanded(child:txt('Ask about your memories')),icon('Mic',19)]),padding:15),()=>go(29)),
       head('Up next',action('See all',()=>go(33))),rows(w.upcoming.isEmpty?tasks:[for(final t in w.upcoming.take(2))item('Bell',t.title,stamp(t.due),()=>openTask(t),color:peach)]),
       head('Recent memories',action('View all',()=>go(21))),rows(w.notes.isEmpty?[item('Plus','Add your first memory','Voice, text, screenshot or PDF',()=>go(12))]:w.notes.take(2).map(memoryRow).toList())],tab:9);

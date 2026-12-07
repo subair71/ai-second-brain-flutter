@@ -81,7 +81,7 @@ Widget tabs(String a,String b,bool second,VoidCallback left,VoidCallback right)=
  child:txt(i?b:a,size:14,bold:true,center:true,color:i==second?ink:muted)),i?right:left))]));
 Widget nav(int active)=>Container(padding:const EdgeInsets.fromLTRB(10,11,10,12),decoration:const BoxDecoration(color:white,border:Border(top:BorderSide(color:line))),
  child:SafeArea(top:false,child:Row(children:[for(final n in [(9,'House','Home'),(21,'Layers','Memories'),(12,'Plus',''),(29,'Sparkles','Ask AI'),(33,'Bell','Reminders')])
- Expanded(child:press(n.$1==12?Center(child:Container(width:54,height:54,alignment:Alignment.center,decoration:BoxDecoration(color:purple,borderRadius:BorderRadius.circular(20)),
+ Expanded(child:press(n.$1==12?Center(heightFactor:1,child:Container(width:54,height:54,alignment:Alignment.center,decoration:BoxDecoration(color:purple,borderRadius:BorderRadius.circular(20)),
  child:icon('Plus',25,white))):col([icon(n.$2,23,active==n.$1?purple:muted),gap(4),FittedBox(fit:BoxFit.scaleDown,child:txt(n.$3,size:11,color:active==n.$1?purple:muted,bold:active==n.$1))],center:true),()=>go(n.$1)))])));
 Widget frame(List<Widget> body,{Widget? bottom,int? tab,bool dark=false})=>AnnotatedRegion<SystemUiOverlayStyle>(
  value:dark?SystemUiOverlayStyle.light:SystemUiOverlayStyle.dark,child:Scaffold(backgroundColor:dark?ink:paper,

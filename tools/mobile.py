@@ -16,7 +16,7 @@ if 'android.permission.RECORD_AUDIO' not in manifest.read_text():
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <application android:allowBackup="false"''')
- manifest.write_text(manifest.read_text().replace('android:label="second_brain"','android:label="Second Brain Direct"'))
+ manifest.write_text(manifest.read_text().replace('android:label="second_brain"','android:label="Second Brain Direct 0.3.1"'))
 activity=next(main.rglob('MainActivity.kt'))
 activity.write_text(activity.read_text().replace('FlutterActivity','FlutterFragmentActivity'))
 for style in (main/'res').rglob('styles.xml'):
@@ -52,5 +52,5 @@ subprocess.run(['flutter','pub','get'],cwd=root,check=True)
 
 
 # CI debug signing keys rotate. Keep the original workspace installed alongside the demo.
-if 'applicationIdSuffix = ".direct"' not in gradle.read_text():
- replace(gradle,'defaultConfig {','defaultConfig {\n        applicationIdSuffix = ".direct"')
+if 'applicationIdSuffix = ".direct.v031"' not in gradle.read_text():
+ replace(gradle,'defaultConfig {','defaultConfig {\n        applicationIdSuffix = ".direct.v031"')

@@ -96,6 +96,7 @@ class DemoGym implements GymData{
    }
    if(dated){conditions.add('$date BETWEEN ? AND ?');args.addAll([lo,hi]);}
    if(q.period=='compare'||(q.chart&&group.isEmpty&&dated&&lo!=hi))group=q.period=='compare'||to.difference(from).inDays>45?'month':'day';
+   if(group.isEmpty&&money&&m==null&&lo!=hi&&[GymTopic.payments,GymTopic.dues].contains(t))group='member';
    if(group.isEmpty&&visit&&m==null&&lo!=hi)group='member';
    if(group.isEmpty&&q.minimum>0&&visit)group='member';
    if((external&&['member','trainer','plan'].contains(group))||(!dated&&['day','month'].contains(group))||
@@ -120,8 +121,10 @@ class DemoGym implements GymData{
    final data=result.take(limit).toList();
    final bars=[for(final row in data)row['total'] as int];
    final rows=<GymRow>[for(final row in data)(label:row['k'].toString(),value:grouped?'${money?"INR ":""}${row["total"]}':row['detail'].toString())];
-   final total=bars.fold<int>(0,(a,b)=>a+b);
-   final fee=t==GymTopic.fees&&m!=null;
+   final total=result.length>limit&&q.limit==0
+     ? db.select('SELECT coalesce(sum(total),0) AS complete FROM ($query)',args).first['complete'] as int
+     : bars.fold<int>(0,(a,b)=>a+b);
+   final fee=t==GymTopic.fees&&m!=null&&!grouped;
    final caption=money?'INR':visit?'Visits':t==GymTopic.trainers?'Active members':grouped?'Records':'Entries';
    final metric=money?'INR $total':fee&&rows.isNotEmpty?rows.first.value.split('  ').last:'$total';
    final subject=who.isEmpty?'':'$who. ';
@@ -129,6 +132,8 @@ class DemoGym implements GymData{
    var reply=ml?'$subject${t.ml} · $metric.':'$subject${t.title} · $metric.';
    if(rows.isEmpty){
      reply=ml?'${subject}ഈ കാലയളവിൽ രേഖകളില്ല.':'${subject}No matching records for this period.';
+   }else if(m!=null&&t==GymTopic.inside){
+     reply=ml?'${subject}ഇപ്പോൾ ജിമ്മിലുണ്ട്.':'${subject}Currently inside.';
    }else if(m!=null&&visit&&!grouped){
      reply=ml?'${subject}$total ദിവസം ഹാജരായി. അവസാനമായി ${rows.first.value}.':'${subject}Visited on $total days. Latest: ${rows.first.value}.';
    }else if(fee){

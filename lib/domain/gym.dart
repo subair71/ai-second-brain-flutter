@@ -87,7 +87,7 @@ GymRequest? localGym(String input,GymRequest? previous){
  bool has(String p)=>RegExp(p).hasMatch(s);
  final pdf=has('pdf|പി[ .]*ഡി[ .]*എഫ്'),ml=has(r'[\u0D00-\u0D7F]');
  final graph=has('graph|chart|ഗ്രാഫ്');
- final id=RegExp(r'(?:#|number|no\.?|reg|നമ്പർ|നമ്പര്|member|id)\s*([0-9]{1,6})').firstMatch(s)?.group(1)??RegExp(r'^([0-9]{1,3})(?:\s|$)').firstMatch(s)?.group(1)??'';
+ final id=RegExp(r'(?:#|number|no\.?|reg|നമ്പർ|നമ്പര്|member|id)\s*([0-9]{1,6})').firstMatch(s)?.group(1)??RegExp(r'^([0-9]{3})(?:\s|$)').firstMatch(s)?.group(1)??'';
  final member=id.isNotEmpty?id:has(r'\b(he|she|his|her|their|him|they)\b|അയാ|അവൻ|അവൾ|ഇയാ|അവന|അവള|ഇദ്ദേഹ')?previous?.member??'':'';
  final matches=GymTopic.values.where((e)=>e.terms.split('|').any(s.contains)).toList();
  GymTopic? t=matches.firstOrNull;

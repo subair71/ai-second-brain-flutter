@@ -30,7 +30,7 @@ Database seedGym(DateTime day){
  ELSE 330+((id*71+n*41)%780) END AS mins
  FROM members CROSS JOIN days
  WHERE dt BETWEEN joined AND expires AND NOT(id%17=0 AND n<21)
- AND ((id*17+n*31+id*n*7)%101<39 OR (id=105 AND n%3=0) OR (n=0 AND id=1)))
+ AND ((id*17+n*31+id*n*7+(id*id)%83)%101<39 OR (id=105 AND n%3=0) OR (id=1+n%7)))
  SELECT id,dt,printf('%02d:%02d',mins/60,mins%60) AS arrived,
  CASE WHEN n=0 AND mins+55+id%35>1230 THEN NULL ELSE printf('%02d:%02d',(mins+55+id%35)/60,(mins+55+id%35)%60) END AS departed,
  CASE WHEN id%3=0 THEN 'Biometric' WHEN id%3=1 THEN 'QR' ELSE 'Desk' END AS method

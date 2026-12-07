@@ -92,7 +92,20 @@ void main(){
    }
    await tester.pumpWidget(ProviderScope(child:RepaintBoundary(key:key,child:MaterialApp(navigatorKey:router,theme:ThemeData(fontFamily:'BrainSans'),home:screen(8)))));
    await tester.pumpAndSettle();
-   await tester.tap(find.text('Gym Assistant'));
+   await tester.tap(find.text('Bilvok AI'));
+   await capture('business-home');
+   for(final pair in [('Trading','Monthly sales trend'),('Cleaning','Today’s cleaning schedule'),('Construction','Progress by site')]){
+     await tester.ensureVisible(find.text(pair.$1));await tester.pumpAndSettle();
+     await tester.tap(find.text(pair.$1));await capture('business-${pair.$1}');
+     expect(find.text('Open report  ↗'),findsNothing);
+     await tester.ensureVisible(find.text(pair.$2));await tester.pumpAndSettle();
+     await tester.tap(find.text(pair.$2));await capture('report-${pair.$1}');
+     expect(find.text('Save PDF'),findsOneWidget);
+     router.currentState!.pop();await tester.pumpAndSettle();
+     router.currentState!.pop();await tester.pumpAndSettle();
+   }
+   await tester.ensureVisible(find.text('Gym'));await tester.pumpAndSettle();
+   await tester.tap(find.text('Gym'));
    await capture('gym-chat');
    await tester.ensureVisible(find.text('Did #105 visit this week?'));
    await tester.pumpAndSettle();

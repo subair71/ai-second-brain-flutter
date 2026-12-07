@@ -5,10 +5,18 @@ import '../data/gym_ai.dart';
 import '../data/gym_demo.dart';
 import '../data/gym_output.dart';
 import 'providers.dart';
+import '../domain/business.dart';
+import '../data/business_ai.dart';
+import '../data/business_store.dart';
 
 final gymDataProvider=Provider<GymData>((ref){final db=DemoGym();ref.onDispose(db.close);return db;});
 final gymInterpreterProvider=Provider<GymInterpreter>((ref)=>GeminiGym(ref.watch(geminiKeysProvider).read));
 final gymPdfProvider=Provider<Future<Attachment> Function(GymReport)>((ref)=>gymPdf);
 final gymSpeechProvider=Provider((ref)=>GymSpeaker());
-final gymChatProvider=StateProvider.autoDispose<List<GymReport>>((ref)=>[]);
+final gymChatProvider=StateProvider.family<List<GymReport>,Sector>((ref,s)=>[]);
+final sectorData=Provider.family<GymData,Sector>((ref,s){
+ if(s==Sector.gym)return ref.watch(gymDataProvider);
+ final db=BusinessStore(s);ref.onDispose(db.close);return db;
+});
+final sectorAI=Provider.family<GymInterpreter,Sector>((ref,s)=>s==Sector.gym?ref.watch(gymInterpreterProvider):BusinessPlanner(s,ref.watch(geminiKeysProvider).read));
 final gymVoiceProvider=StateProvider.autoDispose<bool>((ref)=>true);

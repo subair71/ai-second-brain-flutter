@@ -38,8 +38,8 @@ class DemoGym implements GymData{
      if(m==null)throw Exception('Please specify a member number.');
      final last=db.select('SELECT max(dt) AS lastDay FROM visits WHERE id=?',[m['id']]).first['lastDay'];
      final bal=db.select('SELECT coalesce(sum(amount-paid),0) AS due FROM bills WHERE id=?',[m['id']]).first['due'];
-     final rows=<GymRow>[for(final k in ['phone','trainer','plan','joined','expires'])(label:k,value:'${m[k]}'),(label:'Last visit',value:'${last??"None"}'),(label:'Balance',value:'INR $bal')];
-     return GymReport(q,today,rows,who,ml?'$who. പരിശീലകൻ ${m["trainer"]}. ബാക്കി $bal രൂപ.':'$who. Trainer ${m["trainer"]}. Balance INR $bal.','Member profile');
+     final rows=<GymRow>[for(final k in ['phone','trainer','plan','joined','expires'])(label:k,value:'${m[k]}'),(label:'Last visit',value:'${last??"None"}'),(label:'Balance',value:'AED $bal')];
+     return GymReport(q,today,rows,who,ml?'$who. പരിശീലകൻ ${m["trainer"]}. ബാക്കി $bal ദിർഹം.':'$who. Trainer ${m["trainer"]}. Balance AED $bal.','Member profile');
    }
    var source='members m',date='m.joined',label="printf('#%03d ',m.id)||m.name",value='m.plan',amount='1',hour="''";
    var group=q.group;
@@ -74,7 +74,7 @@ class DemoGym implements GymData{
      value="b.dt||'  '||CASE WHEN b.paid=0 THEN 'Due '||b.amount ELSE 'Paid '||b.paid END";
    }else if(t==GymTopic.expenses||t==GymTopic.profit){
      source=t==GymTopic.expenses?'costs c':"(SELECT dt, 'Payments' AS category, paid AS amount FROM bills WHERE paid>0 UNION ALL SELECT dt, category, -amount FROM costs) c";
-     label='c.category';amount='c.amount';date='c.dt';value="c.dt||'  INR '||c.amount";
+     label='c.category';amount='c.amount';date='c.dt';value="c.dt||'  AED '||c.amount";
      if(q.category.isNotEmpty)cond('lower(c.category)=lower(?)',q.category);
      if(group.isEmpty)group=t==GymTopic.profit?'month':'category';
    }else if(external){
@@ -120,13 +120,13 @@ class DemoGym implements GymData{
    final result=db.select('$query ORDER BY $order LIMIT ?',[...args,limit+1]);
    final data=result.take(limit).toList();
    final bars=[for(final row in data)row['total'] as int];
-   final rows=<GymRow>[for(final row in data)(label:row['k'].toString(),value:grouped?'${money?"INR ":""}${row["total"]}':row['detail'].toString())];
+   final rows=<GymRow>[for(final row in data)(label:row['k'].toString(),value:grouped?'${money?"AED ":""}${row["total"]}':row['detail'].toString())];
    final total=result.length>limit&&q.limit==0
      ? db.select('SELECT coalesce(sum(total),0) AS complete FROM ($query)',args).first['complete'] as int
      : bars.fold<int>(0,(a,b)=>a+b);
    final fee=t==GymTopic.fees&&m!=null&&!grouped;
-   final caption=money?'INR':visit?'Visits':t==GymTopic.trainers?'Active members':grouped?'Records':'Entries';
-   final metric=money?'INR $total':fee&&rows.isNotEmpty?rows.first.value.split('  ').last:'$total';
+   final caption=money?'AED':visit?'Visits':t==GymTopic.trainers?'Active members':grouped?'Records':'Entries';
+   final metric=money?'AED $total':fee&&rows.isNotEmpty?rows.first.value.split('  ').last:'$total';
    final subject=who.isEmpty?'':'$who. ';
    final names=rows.take(3).map((r)=>r.label).join(', ');
    var reply=ml?'$subject${t.ml} · $metric.':'$subject${t.title} · $metric.';

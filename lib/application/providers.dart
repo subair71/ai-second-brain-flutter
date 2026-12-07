@@ -33,7 +33,7 @@ final entryProvider=FutureProvider<int>((ref)async{
     try{final launch=await alarms.initialize();if(launch!=null)ref.read(tappedAlarm.notifier).state=launch;}catch(_){}
   }
   if(w.flag('lock'))ref.read(lockedProvider.notifier).state=true;
-  return w.flag('started')?9:1;
+  return 51;
 });
 
 class WorkspaceController extends Notifier<Workspace> {

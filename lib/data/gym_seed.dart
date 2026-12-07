@@ -20,7 +20,7 @@ Database seedGym(DateTime day){
    final joined=i<=300?d.subtract(Duration(days:400+i)):d.subtract(Duration(days:(i*37)%365));
    final expiry=i%11==0&&joined.isBefore(d.subtract(const Duration(days:40)))?d.subtract(Duration(days:1+i%29)):d.add(Duration(days:1+(i*13)%31));
    final premium=i%4==0;
-   add.execute([i,name,'000-555-${i.toString().padLeft(4,"0")}',coaches[(i*7+i~/13)%10],premium?'Plus':'Basic',dayKey(joined),dayKey(expiry),premium?2400:1500]);
+   add.execute([i,name,'000-555-${i.toString().padLeft(4,"0")}',coaches[(i*7+i~/13)%10],premium?'Plus':'Basic',dayKey(joined),dayKey(expiry),premium?240:150]);
  }
  add.dispose();
  db.execute('''
@@ -44,10 +44,10 @@ Database seedGym(DateTime day){
  AND (dt=joined OR (dt>joined AND substr(dt,9,2)=printf('%02d',1+(id%27))
  AND substr(dt,1,7)<>substr(joined,1,7)));
  CREATE INDEX billDate ON bills(dt,id);
- CREATE TABLE costs AS SELECT dt,'Salary' AS category,158000+n*20 AS amount FROM days WHERE substr(dt,9)='01'
- UNION ALL SELECT dt,'Rent',48000 FROM days WHERE substr(dt,9)='02'
- UNION ALL SELECT dt,'Electricity',9600+n*4 FROM days WHERE substr(dt,9)='05'
- UNION ALL SELECT dt,'Supplies',500+n%600 FROM days WHERE n%5=0;
+ CREATE TABLE costs AS SELECT dt,'Salary' AS category,15800+n*2 AS amount FROM days WHERE substr(dt,9)='01'
+ UNION ALL SELECT dt,'Rent',4800 FROM days WHERE substr(dt,9)='02'
+ UNION ALL SELECT dt,'Electricity',960+n FROM days WHERE substr(dt,9)='05'
+ UNION ALL SELECT dt,'Supplies',50+n%60 FROM days WHERE n%5=0;
  CREATE TABLE events AS SELECT dt,'classes' AS kind,'Yoga' AS label,'07:00' AS details FROM days
  UNION ALL SELECT dt,'classes','Strength','17:30' FROM days
  UNION ALL SELECT dt,'trials','Trial '||n,'10:30' FROM days WHERE n%2=0

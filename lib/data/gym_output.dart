@@ -2,6 +2,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../domain/gym.dart';
+import '../domain/business.dart';
 import '../domain/models.dart';
 
 class GymSpeaker{
@@ -24,8 +25,8 @@ Future<Attachment> gymPdf(GymReport r)async{
    final chunk=r.rows.skip(index*per).take(per).toList();
    doc.addPage(pw.Page(pageFormat:PdfPageFormat.a4,margin:const pw.EdgeInsets.all(34),build:(_)=>pw.Column(
     crossAxisAlignment:pw.CrossAxisAlignment.stretch,children:[
-     pw.Text('GYM ASSISTANT    /    SAMPLE DATABASE',style:pw.TextStyle(color:purple,fontWeight:pw.FontWeight.bold,fontSize:11)),
-     pw.SizedBox(height:12),pw.Text(r.request.topic.title,style:pw.TextStyle(color:ink,fontSize:25,fontWeight:pw.FontWeight.bold)),
+     pw.Text('BILVOK AI    /    ${r.business.toUpperCase()}    /    SAMPLE DATABASE',style:pw.TextStyle(color:purple,fontWeight:pw.FontWeight.bold,fontSize:11)),
+     pw.SizedBox(height:12),pw.Text(r.heading,style:pw.TextStyle(color:ink,fontSize:25,fontWeight:pw.FontWeight.bold)),
      pw.SizedBox(height:6),pw.Text('${r.date}    |    20:30 snapshot    |    ${r.rows.length} rows'),
      pw.SizedBox(height:14),
      pw.Container(color:ink,padding:const pw.EdgeInsets.all(11),child:pw.Text('${r.caption}    /    ${r.metric}',style:pw.TextStyle(color:PdfColors.white,fontSize:14))),
@@ -35,5 +36,5 @@ Future<Attachment> gymPdf(GymReport r)async{
      pw.Spacer(),pw.Divider(),pw.Text('Fictional records only    /    Local time    /    Page ${index+1} of $pages',style:pw.TextStyle(fontSize:9,color:ink))
     ])));
  }
- return Attachment('gym-${r.request.topic.name}-${r.date.replaceAll(" ","")}.pdf','application/pdf',await doc.save());
+ return Attachment('${r.business}-${r.heading.replaceAll(' ','-')}-${r.date.replaceAll(" ","")}.pdf','application/pdf',await doc.save());
 }

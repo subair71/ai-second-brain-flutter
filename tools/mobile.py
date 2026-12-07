@@ -17,7 +17,7 @@ if 'android.permission.RECORD_AUDIO' not in manifest.read_text():
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
     <application android:allowBackup="false"''')
- manifest.write_text(manifest.read_text().replace('android:label="second_brain"','android:label="Second Brain Gym 0.5"'))
+ manifest.write_text(manifest.read_text().replace('android:label="second_brain"','android:label="Bilvok AI Demo"'))
 activity=next(main.rglob('MainActivity.kt'))
 activity.write_text(activity.read_text().replace('FlutterActivity','FlutterFragmentActivity'))
 for style in (main/'res').rglob('styles.xml'):
@@ -53,8 +53,8 @@ subprocess.run(['flutter','pub','get'],cwd=root,check=True)
 
 
 # CI debug signing keys rotate. Keep the original workspace installed alongside the demo.
-if 'applicationIdSuffix = ".gym.v050"' not in gradle.read_text():
- replace(gradle,'defaultConfig {','defaultConfig {\n        applicationIdSuffix = ".gym.v050"')
+if 'applicationIdSuffix = ".business.v060"' not in gradle.read_text():
+ replace(gradle,'defaultConfig {','defaultConfig {\n        applicationIdSuffix = ".business.v060"')
 
 # The pinned SQLite plugin's API 32 target predates Flutter's AndroidX dependencies.
 # Only change the project-local copy. Leave the shared pub cache untouched.

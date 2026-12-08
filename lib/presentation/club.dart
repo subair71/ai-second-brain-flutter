@@ -43,7 +43,7 @@ class ClubShell extends HookConsumerWidget{
   final dk=nightMode.value;
   final bg=dk?const Color(0xff101322):const Color(0xfff4f5fb),fg=dk?white:ink,surface=dk?const Color(0xff20243b):white,accentColor=dk?const Color(0xffb5a1ff):purple;
   Widget text(String v,{double size=14,bool bold=false,Color? color})=>Text(v,style:TextStyle(fontFamily:'BrainSans',fontSize:size,fontWeight:bold?FontWeight.w600:FontWeight.w400,color:color??fg));
-  Widget panel(Widget w)=>Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:surface,borderRadius:BorderRadius.circular(22)),child:w);
+  Widget panel(Widget w)=>Material(color:surface,borderRadius:BorderRadius.circular(22),clipBehavior:Clip.antiAlias,child:Padding(padding:const EdgeInsets.all(16),child:w));
   Widget heading(String v)=>Padding(padding:const EdgeInsets.only(top:20,bottom:10),child:text(v,size:18,bold:true));
   void clear(){previous.value=null;draft.value=null;history.value=[];output.value='';filter.value='';input.clear();query.clear();}
   Future<void> guard(Future<void> Function() work)async{
@@ -58,14 +58,14 @@ class ClubShell extends HookConsumerWidget{
     final translated=await ref.read(gymBrain).translate(value,lang.value);
     if(!context.mounted)return;
     if(lang.value!='English'&&draft.value==null)output.value=translated;
-    await speaker.sayText(translated,lang.value=='മലയാളം');
+    await speaker.speakLocale(translated,{'English':'en-IN','മലയാളം':'ml-IN','العربية':'ar-AE','हिन्दी':'hi-IN'}[lang.value]!);
    }catch(_){if(context.mounted)say('Speech unavailable. Your report is ready.');}
   }
   Future<void> save(ClubReport report,int branchId,String date,{int pass=0})async{
     final doc=pw.Document();
     String basic(String s)=>s.replaceAll(RegExp(r'[^\x20-\x7E]'),' ');
     final rows=report.lines;
-    if(rows.length>1000){say('Choose a shorter date range to export up to 1,000 rows.');return;}
+    if(rows.length>2000){say('Choose a shorter date range to export up to 2,000 rows.');return;}
     for(int k=0;k<math.max(1,rows.length);k+=18){
       final group=rows.skip(k).take(18).toList();
       if(k%72==0)await Future<void>.delayed(Duration.zero);
@@ -112,6 +112,7 @@ class ClubShell extends HookConsumerWidget{
   Future<void> execute(RowData data,{bool voice=false})async{
     final a=Map<String,dynamic>.of(data);
     final op=a['op'].toString();
+    if(a['member']!=null&&numOf(a['member'])==0&&RegExp(r'^#?0+$').hasMatch(a['member'].toString()))a.remove('member');
     int dest=numOf(a['branch']??b);
     ensure(dest>=0&&dest<4,'Select a branch.');
     if(r!='Owner')ensure(dest==b,'This demo role is scoped to the selected branch.');
@@ -139,6 +140,7 @@ class ClubShell extends HookConsumerWidget{
         ensure(hits.length==1,'Give the $k ID.');a[k]=hits.single['id'];
        }
        if(k=='method')a[k]??='Desk';
+       if(k=='destination'&&numOf(a[k])>0&&numOf(a[k])<=3)a[k]=branches[numOf(a[k])];
        ensure(a[k]!=null&&a[k].toString().trim().isNotEmpty,'Please include $k for $op.');
        payload[k]=a[k].toString().trim();
       }

@@ -35,6 +35,22 @@ void main(){
   change('Cancel booking',{'member':1,'class':1});
   expect(db.classes[1]!['booked'],[2]);
  });
+ test('Preview edits are isolated and persisted changes survive a reload',()async{
+  SharedPreferences.setMockInitialValues({});
+  final scope=ProviderContainer();
+  addTearDown(scope.dispose);
+  final initial=await scope.read(clubProvider.future);
+  final proposal={'op':'Renew','branch':1,'member':105,'months':3};
+  final before=initial.members[105]!['due'];
+  final copy=Club.copy(initial,initial.now)..apply(proposal,'Owner');
+  expect(copy.members[105]!['due'],before+450);
+  expect(initial.members[105]!['due'],before);
+  await scope.read(clubProvider.notifier).commit(proposal,'Owner',initial);
+  await expectLater(scope.read(clubProvider.notifier).commit(proposal,'Owner',initial),throwsFormatException);
+  scope.invalidate(clubProvider);
+  final loaded=await scope.read(clubProvider.future);
+  expect(loaded.members[105]!['due'],before+450);
+ });
  test('Gemini parser uses allowed operations and never executes a write',()async{
   final fake=ClubBrain(()async=>'test',send:(u,h,b)async=>{'candidates':[{'content':{'parts':[{'text':'{"op":"Renew","member":"105","months":"3","transcript":"renew"}'}]}}]});
   expect((await fake.plan('renew',null,null,1,'2026-12-08','English'))['op'],'Renew');

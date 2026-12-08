@@ -7,6 +7,7 @@ import '../domain/models.dart';
 @JS('bilvok.speak') external void _speak(JSString words,JSString lang);
 @JS('bilvok.stopSpeaking') external void stopSpeaking();
 @JS('bilvok.download') external void _download(JSUint8Array bytes,JSString filename);
+void speakIn(String text,String lang)=>_speak(text.toJS,lang.toJS);
 void speakWeb(String text,bool ml)=>_speak(text.toJS,(ml?'ml-IN':'en-IN').toJS);
 class BrowserDevice{
  BrowserDevice get recorder=>this;

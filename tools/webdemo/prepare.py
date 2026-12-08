@@ -46,7 +46,8 @@ s=between(s,'  final client=HttpClient','class DirectGemini',"""  try{
 put(p,s)
 p='lib/data/gym_output.dart'
 s=get(p).replace("import 'package:flutter_tts/flutter_tts.dart';","import 'browser.dart';")
-s=between(s,' final _tts','Future<Attachment> gymPdf',""" Future<void> speak(GymReport r)=>sayText(r.reply,r.request.malayalam);
+s=between(s,' final _tts','Future<Attachment> gymPdf',""" Future<void> speakLocale(String text,String lang)async=>speakIn(text,lang);
+ Future<void> speak(GymReport r)=>sayText(r.reply,r.request.malayalam);
  Future<void> sayText(String text,bool ml)async=>speakWeb(text,ml);
  Future<void> stop()async=>stopSpeaking();
 }

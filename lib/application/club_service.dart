@@ -50,7 +50,7 @@ class ClubBrain{
   ensure(secret!=null&&secret.isNotEmpty,'Connect Gemini using the key icon.');
   final ops=decision?['Confirm','Cancel','Unknown']:[...catalog.keys,...writes.keys,'Unknown','Dashboard','Select branch','Export PDF'];
   final fields=<String,dynamic>{
-    'op':{'type':'STRING','enum':ops},
+    'op':{'type':'STRING',if(decision)'enum':ops},
     'transcript':{'type':'STRING'},
     if(!decision)...{
       'branch':{'type':'INTEGER'},'period':{'type':'STRING','enum':periods},'pdf':{'type':'BOOLEAN'},
@@ -58,7 +58,7 @@ class ClubBrain{
     }
   };
   final prompt=decision?'Transcribe exactly. Only an unambiguous confirm or cancel in the spoken language is valid. For any other phrase return Unknown.':'''
-Plan a single Dubai gym demo operation. Today $date. Reply using the schema only. Transcribe literally. Language $lang, Malayalam/Manglish/English/Arabic/Hindi supported. No SQL, no fabricated results, never approve changes. For ambiguous, destructive, or multiple requests return Unknown. For questions use read reports, never a write. Only use a write for an explicit command and only use supplied parameters. Numbers as decimal digits. Phone digits as given. By default use selected branch $b. 0 combined, 1 Marina, 2 Deira, 3 Jumeirah. destination uses branch name. Member IDs 1-1500. Extract name in search if ID isn't spoken. For trainer, product, class and staff use exact numeric id or name. Use prior filter only for clear follow-ups. Prior ${jsonEncode(prior)}. For sending messages or collecting online create unsent drafts only. plan Basic/Plus/Family. method Desk/QR/RFID/Biometric. audience All/Birthday/Absent/Renewal/Dues. ISO dates and HH:mm time. period for date filters or from/to dates. For PDF use pdf true with report, for membership card Pass. For payment receipt use Invoice PDF. For previous PDF use Export PDF. Comparison compares branches. Expiry means next seven days. Check-ins and Check-outs are reports, Check in and Check out are changes. Available write fields ${jsonEncode(writes)}.
+Plan a single Dubai gym demo operation. Today $date. Reply using the schema only. Transcribe literally. Language $lang, Malayalam/Manglish/English/Arabic/Hindi supported. No SQL, no fabricated results, never approve changes. For ambiguous, destructive, or multiple requests return Unknown. For questions use read reports, never a write. Only use a write for an explicit command and only use supplied parameters. Numbers as decimal digits. Phone digits as given. By default use selected branch $b. 0 combined, 1 Marina, 2 Deira, 3 Jumeirah. destination uses branch name. Member IDs 1-1500. Extract name in search if ID isn't spoken. For trainer, product, class and staff use exact numeric id or name. Use prior filter only for clear follow-ups. Prior ${jsonEncode(prior)}. For sending messages or collecting online create unsent drafts only. plan Basic/Plus/Family. method Desk/QR/RFID/Biometric. audience All/Birthday/Absent/Renewal/Dues. ISO dates and HH:mm time. period for date filters or from/to dates. For PDF use pdf true with report, for membership card Pass. For payment receipt use Invoice PDF. For previous PDF use Export PDF. Comparison compares branches. Expiry means next seven days. Check-ins and Check-outs are reports, Check in and Check out are changes. Use exactly one op from ${jsonEncode(ops)}. Available write fields ${jsonEncode(writes)}.
 ''';
   final res=await send(DirectGemini.endpoint,{'x-goog-api-key':secret!},{
    'systemInstruction':{'parts':[{'text':prompt}]},

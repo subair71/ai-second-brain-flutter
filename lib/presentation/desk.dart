@@ -9,9 +9,10 @@ class DeskScreen extends HookConsumerWidget {
    final s=sector,m=module;
    final desk=ref.watch(deskProvider(s));
    final search=useTextEditingController();
-   final query=useState(''),count=useState(20),revision=useState(0);
    final now=DateTime.now();
-   final data=useMemoized(()=>desk.list(now,module:m,search:query.value),[revision.value,query.value,dayKey(now)]);
+   final scope=(s,m,dayKey(now));
+   final data=ref.watch(filteredRecords(scope));
+   final filter=ref.watch(deskFilter(scope).notifier);
    final gym=s==Sector.gym;
    void report(GymRequest q){
      try{go(50,(ref.read(sectorData(s)).report(q,DateTime.now()),false));}catch(e){say(e);}
@@ -22,11 +23,12 @@ class DeskScreen extends HookConsumerWidget {
      try{
        if(dayKey(DateTime.now())!=dayKey(now))throw Exception('A new demo day has started. Reopen this screen.');
        desk.apply(now,cmd,id:r?['id'] as int? ??0,module:m,name:form[0],note:form[1],amount:int.tryParse(form[2])??0,due:form[3],extra:form[4]);
-       revision.value++;
-       if(cmd.startsWith('Add ')){search.clear();query.value='';}
+       ref.invalidate(deskRecords(scope));
+       ref.read(gymChatProvider(s).notifier).clear();
+       if(cmd.startsWith('Add ')){search.clear();filter.replace('');}
        if(cmd=='Add member'){
-         final last=desk.list(now).last;
-         search.text='#${last["id"]}';query.value=search.text;
+         final last=ref.read(deskRecords(scope)).last;
+         search.text='#${last["id"]}';filter.replace(search.text);
        }
        say('Saved in today’s demo');
      }catch(e){say(e);}
@@ -96,12 +98,10 @@ class DeskScreen extends HookConsumerWidget {
        Wrap(spacing:6,runSpacing:7,children:[for(final t in s.registers)chip(t.title,tap:()=>openDesk(s,t))]),gap(14)
      ],
      if(m!=null)...[small(m.stages.join('  →  ')),gap(9),small('Tracking only. Register amounts do not post to the sales ledger.'),gap(12)],
-     field(search,gym?'Member number, name or phone':'Search records',changed:(v){query.value=v.trim();count.value=20;}),
-     head('${data.length} records',m==null?null:action('Report',()=>report(WorkQuery(s,m,m.title,period:'year',filter:query.value)))),
+     field(search,gym?'Member number, name or phone':'Search records',changed:filter.search),
+     head('${data.length} records',m==null?null:action('Report',()=>report(WorkQuery(s,m,m.title,period:'year',filter:search.text.trim())))),
      if(data.isEmpty)small('No matches. Clear the search or try another name.'),
-     for(final r in data.take(count.value))...[entry(r),gap(8)],
-     if(count.value<data.length)action('Show more',()=>count.value+=20)
-   ],bottom:m!=null||gym?button(gym?'Add member':'Add record',()=>edit(gym?'Add member':'Add record'),icon:'Plus'):null);
+   ],rowCount:data.length,rowBuilder:(_,i)=>Padding(padding:const EdgeInsets.only(bottom:8),child:entry(data[i])),bottom:m!=null||gym?button(gym?'Add member':'Add record',()=>edit(gym?'Add member':'Add record'),icon:'Plus'):null);
  }
 }
 

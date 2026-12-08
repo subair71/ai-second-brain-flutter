@@ -22,6 +22,7 @@ Future<Attachment> gymPdf(GymReport r)async{
  const per=19;
  final pages=r.rows.isEmpty?1:(r.rows.length/per).ceil();
  for(int page=0;page<pages;page++){
+   if(page%3==0)await Future<void>.delayed(Duration.zero);
    final index=page;
    final chunk=r.rows.skip(index*per).take(per).toList();
    doc.addPage(pw.Page(pageFormat:PdfPageFormat.a4,margin:const pw.EdgeInsets.all(34),build:(_)=>pw.Column(

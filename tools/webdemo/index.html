@@ -3,9 +3,10 @@
 <meta name="theme-color" content="#f3f0ff"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Bilvok AI">
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<link rel="preload" href="main.dart.js" as="script"><link rel="preload" href="sqlite3.wasm" as="fetch" crossorigin>
 <title>Bilvok AI Voice</title>
 <style>body{margin:0;background:#f5f3ff;color:#201e38;font:16px system-ui}#loading{display:grid;place-content:center;text-align:center;height:100dvh}img{margin:auto;border-radius:22px}h1{margin:14px 0 4px;font-size:26px}span{color:#665f80}</style>
 <script src="bridge.js"></script></head>
-<body><div id="loading"><img src="icon.png" width="85" height="85" alt=""><h1>Bilvok AI</h1><span>Opening your business demo…</span></div>
+<body><div id="loading"><img src="launch.png" width="85" height="85" alt=""><h1>Bilvok AI</h1><span>Opening your business demo…</span></div>
 <script>window.addEventListener('flutter-first-frame',()=>document.getElementById('loading')?.remove());setTimeout(()=>{let el=document.querySelector('#loading span');if(el)el.innerHTML='Taking longer than expected. <a href="/">Reload</a>'},45000)</script>
 <script src="flutter_bootstrap.js" async></script></body></html>

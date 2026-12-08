@@ -3,6 +3,9 @@ import '../domain/gym.dart';
 
 Database seedGym(DateTime day){
  final db=sqlite3.openInMemory();
+ try{for(final _ in seedGymSteps(db,day)){}return db;}catch(_){db.dispose();rethrow;}
+}
+Iterable<int> seedGymSteps(Database db,DateTime day)sync*{
  final d=dateOnly(day),today=dayKey(d),start=dayKey(historyStart(d));
  db.execute('''
  BEGIN;
@@ -16,6 +19,7 @@ Database seedGym(DateTime day){
  const coaches=['Maya','Arjun','Zara','Naveen','Faisal','Reena','Akhil','Mary','Aman','Roshni'];
  final add=db.prepare('INSERT INTO members VALUES(?,?,?,?,?,?,?,?)');
  for(int i=1;i<=500;i++){
+   if(i%50==0)yield i;
    final name=i==105?'Muhammad Shafeeq':'${first[(i-1)%25]} ${last[(i-1)~/25]}';
    final joined=i<=300?d.subtract(Duration(days:400+i)):d.subtract(Duration(days:(i*37)%365));
    final expiry=i%11==0&&joined.isBefore(d.subtract(const Duration(days:40)))?d.subtract(Duration(days:1+i%29)):d.add(Duration(days:1+(i*13)%31));
@@ -24,25 +28,35 @@ Database seedGym(DateTime day){
  }
  add.dispose();
  db.execute('''
- CREATE TABLE visits AS
+ CREATE TABLE visits(id INTEGER,dt TEXT,arrived TEXT,departed TEXT,method TEXT);
+ CREATE INDEX perMember ON visits(id,dt);
+ CREATE INDEX visitDate ON visits(dt);
+ ''');
+ for(int startDay=0;startDay<=d.difference(historyStart(d)).inDays;startDay+=7){
+ yield startDay;
+ db.execute('''
+ INSERT INTO visits
  WITH slots AS (
  SELECT id,dt,n,CASE WHEN id=105 THEN 390 WHEN n=0 AND id%9=0 THEN 1180+id%40
  ELSE 330+((id*71+n*41)%780) END AS mins
- FROM members CROSS JOIN days
+ FROM (SELECT * FROM days WHERE n BETWEEN $startDay AND ${startDay+6}) CROSS JOIN members
  WHERE dt BETWEEN joined AND expires AND NOT(id%17=0 AND n<21)
  AND ((id*17+n*31+id*n*7+(id*id)%83)%101<39 OR (id=105 AND n%3=0) OR (id=1+n%7)))
  SELECT id,dt,printf('%02d:%02d',mins/60,mins%60) AS arrived,
  CASE WHEN n=0 AND mins+55+id%35>1230 THEN NULL ELSE printf('%02d:%02d',(mins+55+id%35)/60,(mins+55+id%35)%60) END AS departed,
  CASE WHEN id%3=0 THEN 'Biometric' WHEN id%3=1 THEN 'QR' ELSE 'Desk' END AS method
  FROM slots;
- CREATE INDEX perMember ON visits(id,dt);
- CREATE INDEX visitDate ON visits(dt);
+ ''');
+ }
+ yield 1;
+ db.execute('''
  CREATE TABLE bills AS SELECT id,dt,price AS amount,
  CASE WHEN id%8=0 AND n<30 THEN 0 ELSE price END AS paid,
  CASE WHEN dt=joined THEN 'New' ELSE 'Renewal' END AS kind
  FROM members CROSS JOIN days WHERE dt>=joined AND dt<=expires
  AND (dt=joined OR (dt>joined AND substr(dt,9,2)=printf('%02d',1+(id%27))
  AND substr(dt,1,7)<>substr(joined,1,7)));
+ CREATE INDEX billsByMember ON bills(id,amount,paid);
  CREATE INDEX billDate ON bills(dt,id);
  CREATE TABLE costs AS SELECT dt,'Salary' AS category,15800+n*2 AS amount FROM days WHERE substr(dt,9)='01'
  UNION ALL SELECT dt,'Rent',4800 FROM days WHERE substr(dt,9)='02'
@@ -56,5 +70,4 @@ Database seedGym(DateTime day){
  COMMIT;
  PRAGMA query_only=ON;
  ''');
- return db;
 }

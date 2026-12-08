@@ -36,7 +36,7 @@
  window.addEventListener('pagehide',cancel);
  window.bilvok={start,end,cancel,
    read(k){try{return localStorage.getItem(k)||''}catch{return ''}},
-   save(k,v){try{localStorage.setItem(k,v)}catch{}},
+   save(k,v){localStorage.setItem(k,v)},
    stopSpeaking(){window.speechSynthesis?.cancel()},
    speak(words,lang){if(!window.speechSynthesis)return;speechSynthesis.cancel();const msg=new SpeechSynthesisUtterance(words);msg.lang=lang;speechSynthesis.speak(msg)},
    download(bytes,name){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}

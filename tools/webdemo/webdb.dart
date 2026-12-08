@@ -5,6 +5,8 @@ import 'package:sqlite3/common.dart';
 import '../domain/business.dart';
 import '../domain/gym.dart';
 import 'desk.dart';
+import 'business_store.dart';
+import 'gym_seed.dart';
 typedef Database=CommonDatabase;
 late WasmSqlite3 sqlite3;
 Future<void> loadDb()async{
@@ -35,12 +37,36 @@ void restoreOperations(Sector s,DateTime d,Database db){
    final m=entry[2]==null?null:s.registers.singleWhere((m)=>m.name==entry[2]);
    r.apply(d,entry[0],id:entry[1],module:m,name:entry[3],note:entry[4],amount:entry[5],due:entry[6],extra:entry[7],values:entry[8]);
   }
- }catch(_){save(key(s).toJS,''.toJS);}finally{restoring=false;}
+ }catch(_){throw Exception('Could not restore saved changes. Stored records were preserved.');}finally{restoring=false;}
 }
 void saveOperation(Sector s,DateTime d,String cmd,int id,Measure? module,String name,String note,int amount,String due,String extra,Map<String,dynamic> values){
  if(restoring)return;
  try{
    final ops=operations(s,d)..add([cmd,id,module?.name,name,note,amount,due,extra,values]);
    save(key(s).toJS,jsonEncode({'day':dayKey(d),'items':ops}).toJS);
- }catch(_){}
+ }catch(_){throw Exception('Browser storage unavailable. The change was not saved.');}
+}
+
+// Keep the synchronous Desk contract. Build only the selected sector, in
+// bounded slices, before handing the connection to its Riverpod repository.
+final _prepared=<(Sector,String),Database>{};
+Database? takeReady(Sector s,DateTime day)=>_prepared.remove((s,dayKey(day)));
+Future<void> prepareSector(Desk desk,DateTime date)async{
+ final s=desk.sector;
+ final db=sqlite3.openInMemory();
+ final k=(s,dayKey(date));
+ _prepared[k]=db;
+ try{
+   final slice=Stopwatch()..start();
+   final steps=s==Sector.gym?seedGymSteps(db,date):seedLedgerSteps(db,s,date);
+   for(final _ in steps){
+     if(slice.elapsedMilliseconds>=6){
+       await Future<void>.delayed(const Duration(milliseconds:1));
+       slice.reset();
+     }
+   }
+   desk.open(date);
+ }finally{
+   if(_prepared.remove(k)!=null)db.dispose();
+ }
 }

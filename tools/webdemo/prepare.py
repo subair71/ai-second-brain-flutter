@@ -22,12 +22,11 @@ for x in ['desk','business_store','gym_demo','gym_seed']:
  s=get(p).replace("import 'dart:io';","").replace("import 'package:sqlite3/sqlite3.dart';","import 'webdb.dart';")
  if x=='desk':
   s=between(s,'String? demoDirectory;','typedef DeskRow',"""Database openSnapshot(Sector s,DateTime day,Database Function() seed){
- final db=seed();
- restoreOperations(s,day,db);
- return db;
+ final db=takeReady(s,day)??seed();
+ try{restoreOperations(s,day,db);return db;}catch(_){db.dispose();rethrow;}
 }
 """)
-  s=s.replace("db.execute(preview?'ROLLBACK':'COMMIT');","db.execute(preview?'ROLLBACK':'COMMIT');\n     if(!preview)saveOperation(sector,day,action,id,module,name,note,amount,due,extra,values);")
+  s=s.replace("db.execute(preview?'ROLLBACK':'COMMIT');","if(!preview)saveOperation(sector,day,action,id,module,name,note,amount,due,extra,values);\n     db.execute(preview?'ROLLBACK':'COMMIT');")
  put(p,s)
 p='lib/data/direct_gemini.dart'
 s=get(p).replace("import 'dart:io';","import 'package:http/http.dart' as http;").replace("import 'package:flutter_secure_storage/flutter_secure_storage.dart';","")

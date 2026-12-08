@@ -20,7 +20,7 @@ class GymChat extends HookConsumerWidget{
    final prior=lastMember.value??history.firstOrNull?.request;
    final recording=useState(false);
    final active=useRef(false);
-   final seconds=useState(0);
+   final seconds=useValueNotifier(0);
    final timer=useRef<Timer?>(null);
    final input=useTextEditingController();
    final device=ref.read(deviceProvider);
@@ -35,7 +35,7 @@ class GymChat extends HookConsumerWidget{
      try{
      final result=ref.read(sectorData(sector)).report(req,DateTime.now());
      lastMember.value=null;
-     ref.read(chat.notifier).state=[result,...history.take(9)];
+     ref.read(chat.notifier).add(result);
      input.clear();
      FocusScope.of(context).unfocus();
      go(50,(result,voice&&speak));
@@ -61,7 +61,7 @@ class GymChat extends HookConsumerWidget{
      }
      try{
        current.confirm(DateTime.now());
-       ref.read(chat.notifier).state=[];
+       ref.read(chat.notifier).clear();
        notice.value='Saved · ${current.title}\n${current.reference}\n${current.details}';
        if(gym&&['Check in','Check out','Renew 30 days','Add member','Collect fees','Change plan','Edit profile'].contains(current.request.action)){
          lastMember.value=GymRequest(GymTopic.profile,'Member',member:current.reference.split(' ').first.substring(1));
@@ -78,6 +78,11 @@ class GymChat extends HookConsumerWidget{
        if(context.mounted&&identical(pending.value,original))decide(answer);
        return;
      }
+     if(audio==null&&isWriteCommand(words)&&(!w.flag('chat',true)||(await ref.read(geminiKeysProvider).read()??'').isEmpty)){
+       if(context.mounted)say('Nothing saved. Connect Gemini using the key icon and enable AI chat to make changes.');
+       return;
+     }
+     if(!context.mounted)return;
      if(audio==null&&!w.flag('chat',true)){
        final local=gym?localGym(words,history.firstOrNull?.request):localWork(sector,words,history.firstOrNull?.request as WorkQuery?);
        if(local==null)throw Exception('Choose a report or enable AI answers in preferences.');
@@ -164,7 +169,7 @@ class GymChat extends HookConsumerWidget{
      ]),
      head('Explore the database'),Wrap(spacing:7,runSpacing:9,children:[for(final t in GymTopic.values)chip(t.title,tap:()=>choose(t))]),
    ]]],bottom:recording.value?col([
-     txt('Listening  ·  ${seconds.value} / 30 s',center:true,bold:true,color:purple),gap(8),
+     ValueListenableBuilder<int>(valueListenable:seconds,builder:(_,n,child)=>txt('Listening  ·  $n / 30 s',center:true,bold:true,color:purple)),gap(8),
      button('Stop & send',mic,icon:'Mic'),action('Discard recording',cancel)
    ]):col([
      button(review==null?'Tap to speak':'Speak confirmation',mic,icon:'Mic'),gap(8),
@@ -182,7 +187,7 @@ class GymDetails extends HookConsumerWidget{
    final r=report;
    final speaker=ref.read(gymSpeechProvider);
    final saved=useState(false);
-   final visible=useState(25);
+
    final high=r.bars.fold<int>(1,(a,b)=>math.max(a,b.abs()));
    void export()=>run(ref,()async{
      final device=ref.read(deviceProvider);
@@ -212,10 +217,11 @@ class GymDetails extends HookConsumerWidget{
          ClipRRect(borderRadius:BorderRadius.circular(6),child:LinearProgressIndicator(value:r.bars[i].abs()/high,color:r.bars[i]<0?red:purple,backgroundColor:lavender,minHeight:8)),gap(10)
        ],if(r.bars.length>12)small('First 12 groups shown. See details below.')
      ]))],
-     head('Details  ·  ${r.rows.length}'),if(r.rows.isNotEmpty)rows([for(final e in r.rows.take(visible.value))Padding(padding:const EdgeInsets.symmetric(vertical:15),child:Row(children:[
-       Expanded(child:txt(e.label,bold:true)),wide(7),Flexible(child:txt(e.value,color:purple,size:14))]))]),
-     if(visible.value<r.rows.length)action('Show more',()=>visible.value+=25),
-     gap(12),small('Simulated records. Times use a 24-hour clock.')
-   ],bottom:col([button(saved.value?'Save another PDF':'Save PDF',export,icon:'FileText'),action('Ask another question',()=>back(49))]));
+     head('Details  ·  ${r.rows.length}'),small('Simulated records. Times use a 24-hour clock.'),gap(10)
+   ],rowCount:r.rows.length,rowBuilder:(_,i){
+     final e=r.rows[i];
+     return Container(padding:const EdgeInsets.all(15),decoration:const BoxDecoration(color:white,border:Border(bottom:BorderSide(color:line))),child:Row(children:[
+       Expanded(child:txt(e.label,bold:true)),wide(7),Flexible(child:txt(e.value,color:purple,size:14))]));
+   },bottom:col([button(saved.value?'Save another PDF':'Save PDF',export,icon:'FileText'),action('Ask another question',()=>back(49))]));
  }
 }

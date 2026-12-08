@@ -39,7 +39,7 @@ class ClubShell extends HookConsumerWidget{
   final device=ref.read(deviceProvider),speaker=ref.read(gymSpeechProvider);
   final b=branch.value,r=role.value;
   final nav=localeNav[lang.value]!;
-  final unlocked=r=='Owner'||r=='Reception';
+
   final dk=nightMode.value;
   final bg=dk?const Color(0xff101322):const Color(0xfff4f5fb),fg=dk?white:ink,surface=dk?const Color(0xff20243b):white,accentColor=dk?const Color(0xffb5a1ff):purple;
   Widget text(String v,{double size=14,bool bold=false,Color? color})=>Text(v,style:TextStyle(fontFamily:'BrainSans',fontSize:size,fontWeight:bold?FontWeight.w600:FontWeight.w400,color:color??fg));
@@ -57,7 +57,7 @@ class ClubShell extends HookConsumerWidget{
    try{
     final translated=await ref.read(gymBrain).translate(value,lang.value);
     if(!context.mounted)return;
-    if(lang.value!='English')output.value=translated;
+    if(lang.value!='English'&&draft.value==null)output.value=translated;
     await speaker.sayText(translated,lang.value=='മലയാളം');
    }catch(_){if(context.mounted)say('Speech unavailable. Your report is ready.');}
   }
@@ -65,6 +65,7 @@ class ClubShell extends HookConsumerWidget{
     final doc=pw.Document();
     String basic(String s)=>s.replaceAll(RegExp(r'[^\x20-\x7E]'),' ');
     final rows=report.lines;
+    if(rows.length>1000){say('Choose a shorter date range to export up to 1,000 rows.');return;}
     for(int k=0;k<math.max(1,rows.length);k+=18){
       final group=rows.skip(k).take(18).toList();
       if(k%72==0)await Future<void>.delayed(Duration.zero);
@@ -114,10 +115,12 @@ class ClubShell extends HookConsumerWidget{
     int dest=numOf(a['branch']??b);
     ensure(dest>=0&&dest<4,'Select a branch.');
     if(r!='Owner')ensure(dest==b,'This demo role is scoped to the selected branch.');
+    if(a['branch']==null)dest=b;
     if(op=='Dashboard'||op=='Select branch'){branch.value=dest;tab.value=0;clear();return;}
     if(op=='Export PDF'){ensure(previous.value!=null,'Open a report first.');await execute({...previous.value!,'pdf':true});return;}
     ensure(db.can(r,op),'This role cannot use $op.');
     if(op=='Invoice PDF'&&a['period']==null)a['period']='24 months';
+    if(a['transcript']!=null&&RegExp(r'[\u0D00-\u0D7F]').hasMatch(a['transcript'].toString()))lang.value='മലയാളം';
     if(a['transcript']!=null)history.value=[a['transcript'].toString(),...history.value.take(5)];
     if(r=='Member')a['member']=105;
     if(a['member']!=null&&numOf(a['member'])==0){a['search']=a.remove('member');}
@@ -197,6 +200,7 @@ class ClubShell extends HookConsumerWidget{
     timer.value=Timer(const Duration(seconds:30),(){if(context.mounted&&mic.value)guard(stopMic);});
   });
   Future<void> form(String op,[int? member])async{
+    if(op=='Members'){tab.value=1;return;}
     final spec=writes[op]??catalog[op]!;
     final fields=spec.split(' ').where((k)=>k!='').toList();
     if(!writes.containsKey(op)&&fields.isEmpty&&member==null&&['Profiles'].contains(op))fields.add('member');
@@ -256,7 +260,7 @@ class ClubShell extends HookConsumerWidget{
   final found=useMemoized(()=>selected.where((m)=>'${db.label(m)} ${m["phone"]} ${db.trainerName(m)}'.toLowerCase().contains(filter.value)).toList(),[selected,filter.value]);
   final due=selected.fold<int>(0,(v,m)=>v+numOf(m['due']));
   final renew=selected.where(db.expiring).length;
-  final inside=selected.where((v)=>db.visits[v['id']]?['out']=='').length;
+  final inside=r=='Owner'||r=='Reception'?db.occupied(b):selected.where((v)=>db.visits[v['id']]?['out']=='').length;
   final open=draft.value;
   final locked=busy.value||mic.value||open!=null;
   Widget stat(String label,String value,String op,IconData iconData)=>Expanded(child:InkWell(onTap:()=>launch(op),child:panel(col([Icon(iconData,color:accentColor),gap(8),text(value,size:20,bold:true),text(label,size:12)],center:true))));
@@ -281,7 +285,7 @@ class ClubShell extends HookConsumerWidget{
       TextField(controller:query,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Name, phone, trainer or #105'),onChanged:(v)=>filter.value=v.trim().toLowerCase()),
       heading('${found.length} members'),
     ]else if(tab.value==2)...[
-      if(open==null)...[Center(child:orb(mic.value?124:96)),gap(10),Center(child:text(mic.value?'Listening…':'Gemini voice',bold:true,size:24)),gap(10),
+      if(open==null)...[Center(child:AnimatedScale(scale:mic.value?1.22:1,duration:const Duration(milliseconds:240),child:orb(96))),gap(10),Center(child:text(mic.value?'Listening…':'Gemini voice',bold:true,size:24)),gap(10),
        text('Record up to 30 seconds. Audio and requests go to Google Gemini. Use fictional data only.',size:13)]
       else ...[heading('Review change'),panel(col([text(output.value,bold:true),gap(9),for(final e in open.entries.where((v)=>!['op','data','branch','review'].contains(v.key)))text('${e.key}   ·   ${e.value}'),gap(8),text('No external payment or message will be sent.',size:12)])),gap(),Row(children:[Expanded(child:button('Cancel',()=>guard(()=>decide(false)),light:true)),wide(),Expanded(child:button('Confirm',()=>guard(()=>decide(true))))])],
       gap(),button(mic.value?'Stop & send':open==null?'Tap to speak':'Speak confirmation',record,icon:'Mic'),

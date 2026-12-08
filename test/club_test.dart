@@ -45,9 +45,11 @@ void main(){
    addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
    await tester.pumpWidget(const ProviderScope(child:MaterialApp(home:BusinessHome())));
    await tester.scrollUntilVisible(find.text('Gym'),150,scrollable:find.byType(Scrollable).first);
+   await tester.pumpAndSettle();await tester.ensureVisible(find.text('Gym'));await tester.pumpAndSettle();
    await tester.tap(find.text('Gym'));await tester.pumpAndSettle();
    expect(find.text('1500 members'),findsOneWidget);
    for(final v in ['Members','Finance','More','Voice']){await tester.tap(find.text(v).last);await tester.pumpAndSettle();expect(tester.takeException(),isNull);}
    expect(find.text('Tap to speak'),findsOneWidget);
+   await tester.pumpWidget(const SizedBox.shrink());
  });
 }

@@ -292,7 +292,7 @@ class Club{
    final begin=op=='Inside now'?today:DateTime.parse(lo+'T00:00:00Z');
    for(var d=op=='Inside now'?today:DateTime.parse(hi+'T00:00:00Z');!d.isBefore(begin);d=d.subtract(const Duration(days:1))){
     final key=clubDate(d);
-    for(final m in list){
+    for(final m in d==today&&b!=0?members.values.where((v)=>visible(v,role,0)&&visits[v['id']]?['branch']==b&&(member==0||member==v['id'])&&(search.isEmpty||label(v).toLowerCase().contains(search.toLowerCase()))):list){
      final id=m['id'] as int;
      final v=visits[id];
      final at=d==today?(v==null?null:mins(v['in'])):arrival(m,d);

@@ -8,7 +8,7 @@ const moneyReports=['Collections','Expenses','Profit','VAT summary','Comparison'
 const named=['Asha','Ravi','Neha','Adil','Sara','Nikhil','Hiba','Vivek','Diya','Bilal','Meera','Maya','Deepak','Sameer','Lina','Zain','Noor','Fathima','Anoop','Sana','Riya','Ajay','John','Leena','Zoya'];
 const surnames=['Nair','Kumar','Roy','Ali','James','Das','Noor','Raj','Jose','Dev','Mathew','Paul','Shah','Varma','Thomas','Menon','Khan','Rao','George','Joseph'];
 const coaches=['Maya','Arjun','Zara','Naveen','Faisal','Reena','Akhil','Mary','Aman','Roshni'];
-String iso(DateTime t)=>t.toIso8601String().substring(0,10);
+String clubDate(DateTime t)=>t.toIso8601String().substring(0,10);
 DateTime shift(DateTime t,int n)=>DateTime.utc(t.year,t.month+n,math.min(t.day,DateTime.utc(t.year,t.month+n+1,0).day));
 String hh(int n)=>'${(n~/60).toString().padLeft(2,"0")}:${(n%60).toString().padLeft(2,"0")}';
 int mins(String t)=>int.parse(t.substring(0,2))*60+int.parse(t.substring(3));
@@ -23,23 +23,34 @@ class ClubReport{
 class Club{
  final DateTime now;
  late final DateTime today=DateTime.utc(now.year,now.month,now.day),start=DateTime.utc(now.year,now.month-23);
- late final String dt=iso(today);
+ late final String dt=clubDate(today);
  final members=<int,RowData>{},products=<int,RowData>{},staff=<int,RowData>{},classes=<int,RowData>{},visits=<int,RowData>{};
  final records=<RowData>[],log=<RowData>[],bills=<RowData>[];
  final vat=[0,5,5,5],capacity=[0,150,120,180],absence=[0,14,14,14],window=[0,2,2,2];
  final checkout=['','23:00','23:00','23:00'],brief=['','08:00','08:00','08:00'];
+ Club.copy(Club source,this.now){
+  for(final pair in [(source.members,members),(source.products,products),(source.staff,staff),(source.visits,visits)]){
+   for(final e in pair.$1.entries){pair.$2[e.key]=Map<String,dynamic>.of(e.value);}
+  }
+  for(final e in source.classes.entries){
+    classes[e.key]={...e.value,'booked':List<int>.from(e.value['booked']),'wait':List<int>.from(e.value['wait'])};
+  }
+  for(final pair in [(source.vat,vat),(source.absence,absence),(source.capacity,capacity),(source.window,window)]){pair.$2.setAll(0,pair.$1);}
+  checkout.setAll(0,source.checkout);brief.setAll(0,source.brief);
+  bills.addAll(source.bills);records.addAll(source.records);log.addAll(source.log);
+ }
  Club(this.now){
  for(var b=1;b<=3;b++){
    for(int j=1;j<=15;j++){
     final n=j<=10?(b-1)*10+j:30+(b-1)*5+j-10;
     staff[n]={'id':n,'name':j<=10?'${coaches[j-1]} ${branches[b]}':'${named[j]} $b','branch':b,'job':j<=10?'Trainer':'Reception','salary':j<=10?3100+j*50:2600,'percent':j<=10?10:0,'inside':false};
    }
-   for(int j=0;j<5;j++){addClass(b,['Yoga','Strength','Zumba','CrossFit','Pilates'][j],(b-1)*10+j+1,iso(today.add(Duration(days:j+1))),hh(420+j*120),12);}
+   for(int j=0;j<5;j++){addClass(b,['Yoga','Strength','Zumba','CrossFit','Pilates'][j],(b-1)*10+j+1,clubDate(today.add(Duration(days:j+1))),hh(420+j*120),12);}
    for(final entry in {'Suppliers':'Gulf Fitness','Equipment':'Treadmill 01','Coupons':'WELCOME10','Subscriptions':'Pro annual','Trainer shifts':'Maya 08:00-16:00','Progress':'5 km in 28 min','Scheduled reminders':'Renewal 17:00','PT sessions':'Personal training','Trial passes':'Trial 01','Guest passes':'Guest 01'}.entries){
     records.add({'kind':entry.key,'branch':b,'date':dt,'member':(b-1)*500+1,'name':entry.value,'percent':10,'trainer':(b-1)*10+1});
    }
    for(int n=0;n<24;n++){
-    final day=iso(DateTime.utc(today.year,today.month-n,1));
+    final day=clubDate(DateTime.utc(today.year,today.month-n,1));
     for(final item in {'Rent':8500+500*b,'Payroll':staff.values.where((s)=>s['branch']==b).fold<int>(0,(t,s)=>t+numOf(s['salary'])),'Utilities':1100+n*11,'Counter sales':1350+b*200+n*3}.entries){
      records.add({'kind':item.key=='Counter sales'?'Sales':'Expenses','name':item.key,'amount':item.value,'branch':b,'date':day});
     }
@@ -48,13 +59,13 @@ class Club{
  for(int i=1;i<=100;i++){
   products[i]={'id':i,'branch':1+(i-1)%3,'name':'${['Whey','Shaker','Gloves','Towel','Bands','Mat','Creatine','Bar','Bottle','Straps'][(i-1)%10]} $i','price':12+i%13*5,'quantity':i*7%53};
  }
- final months=List.generate(24,(n)=>List.generate(27,(j)=>iso(DateTime.utc(today.year,today.month-n,j+1))));
+ final months=List.generate(24,(n)=>List.generate(27,(j)=>clubDate(DateTime.utc(today.year,today.month-n,j+1))));
  for(int i=1;i<=1500;i++){
   final b=1+(i-1)~/500;
   final joined=i%5==0?today.subtract(Duration(days:(i*13)%650+1)):start.subtract(Duration(days:i%365+1));
-  final exp=iso(today.add(Duration(days:i%13==0?-1-i%20:(i*7)%45)));
+  final exp=clubDate(today.add(Duration(days:i%13==0?-1-i%20:(i*7)%45)));
   final fee=120+30*b+(i%4==0?90:0);
-  final m=members[i]={'id':i,'branch':b,'name':i==105?'Muhammad Shafeeq':'${named[(i-1)%25]} ${surnames[((i-1)~/25)%20]}','phone':'000${i.toString().padLeft(6,"0")}','trainer':(b-1)*10+1+(i*7+i~/13)%10,'plan':i%4==0?'Plus':'Basic','joined':iso(joined),'expires':exp,'fee':fee,'due':0,'consent':i%3!=0,'birthday':iso(today.subtract(Duration(days:365*28+i%365))),'pt':i%6,'frozen':i%71==0,'family':i%20==0?i-1:0,'cross':i%4==0};
+  final m=members[i]={'id':i,'branch':b,'name':i==105?'Muhammad Shafeeq':'${named[(i-1)%25]} ${surnames[((i-1)~/25)%20]}','phone':'000${i.toString().padLeft(6,"0")}','trainer':(b-1)*10+1+(i*7+i~/13)%10,'plan':i%4==0?'Plus':'Basic','joined':clubDate(joined),'expires':exp,'fee':fee,'due':0,'consent':i%3!=0,'birthday':clubDate(today.subtract(Duration(days:365*28+i%365))),'pt':i%6,'frozen':i%71==0,'family':i%20==0?i-1:0,'cross':i%4==0};
   for(int n=0;n<24;n++){
     final date=months[n][i%27];
     if(date.compareTo(dt)>0||date.compareTo(m['joined'])<0||date.compareTo(exp)>0)continue;
@@ -95,7 +106,7 @@ class Club{
  String status(RowData m)=>m['frozen']==true?'Frozen':dt.compareTo(m['expires'])>0?'Expired':visits[m['id']]?['out']==''?'Inside':'Active';
  String trainerName(RowData m)=>staff[m['trainer']]?['name']??'Unassigned';
  int occupied(int b)=>visits.values.where((v)=>v['out']==''&&(b==0||v['branch']==b)).length;
- bool expiring(RowData m)=>m['expires'].toString().compareTo(dt)>=0&&m['expires'].toString().compareTo(iso(today.add(const Duration(days:7))))<=0;
+ bool expiring(RowData m)=>m['expires'].toString().compareTo(dt)>=0&&m['expires'].toString().compareTo(clubDate(today.add(const Duration(days:7))))<=0;
 
 
  void apply(RowData a,String role){
@@ -111,7 +122,7 @@ class Club{
    if('member trainer staff relative class quantity capacity product price amount days months weeks percent hours'.split(' ').contains(k)){
     ensure(n(k)>0&&n(k)<=999999||['hours','percent'].contains(k)&&str(k)=='0','Enter a valid number for $k.');
    }
-   if(k=='date')ensure(DateTime.tryParse(str(k))!=null&&iso(DateTime.parse(str(k)))==str(k),'Use YYYY-MM-DD.');
+   if(k=='date')ensure(DateTime.tryParse(str(k))!=null&&clubDate(DateTime.parse(str(k)))==str(k),'Use YYYY-MM-DD.');
    if(k=='time')ensure(RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(str(k)),'Use HH:mm.');
    if(k=='phone')ensure(RegExp(r'^\+?\d{6,15}$').hasMatch(str(k)),'Enter 6–15 digits.');
    if(k=='percent')ensure(n(k)<=100,'Use 0–100 percent.');
@@ -130,7 +141,7 @@ class Club{
    case 'Add member':
     ensure(!members.values.any((v)=>v['phone']==str('phone')),'Phone already registered.');
     final i=members.length+1,fee=120+30*b+(str('plan')=='Plus'?90:0);
-    members[i]={'id':i,'name':name,'branch':b,'phone':str('phone'),'joined':dt,'expires':iso(shift(today,1)),'plan':str('plan'),'fee':fee,'due':fee,'trainer':(b-1)*10+1,'pt':0,'consent':false};
+    members[i]={'id':i,'name':name,'branch':b,'phone':str('phone'),'joined':dt,'expires':clubDate(shift(today,1)),'plan':str('plan'),'fee':fee,'due':fee,'trainer':(b-1)*10+1,'pt':0,'consent':false};
     invoice(fee,0,'New',person:i);
    case 'Edit name':m['name']=name;
    case 'Edit phone':ensure(!members.values.any((v)=>v['id']!=id&&v['phone']==str('phone')),'Duplicate phone.');m['phone']=str('phone');
@@ -143,11 +154,11 @@ class Club{
     m['branch']=dest;m['trainer']=1+(dest-1)*10;
    case 'Change plan':m['plan']=str('plan');m['fee']=120+30*b+(str('plan')=='Plus'?90:0);
    case 'Link family':ensure(members[n('relative')]?['branch']==b&&n('relative')!=id,'Select another member in this branch.');m['family']=n('relative');
-   case 'Guest pass':case 'Trial pass':ensure(n('days')<=30,'Use 1–30 days.');record(op=='Guest pass'?'Guest passes':'Trial passes',{'note':'Until ${iso(today.add(Duration(days:n("days"))))}'});
+   case 'Guest pass':case 'Trial pass':ensure(n('days')<=30,'Use 1–30 days.');record(op=='Guest pass'?'Guest passes':'Trial passes',{'note':'Until ${clubDate(today.add(Duration(days:n("days"))))}'});
    case 'Renew':
     ensure(n('months')<=24,'Use 1–24 months.');
     final old=DateTime.parse(m['expires']+'T00:00:00Z'),total=numOf(m['fee'])*n('months');
-    m['expires']=iso(shift(old.isBefore(today)?today:old,n('months')));m['due']+=total;invoice(total,0,'Renewal');
+    m['expires']=clubDate(shift(old.isBefore(today)?today:old,n('months')));m['due']+=total;invoice(total,0,'Renewal');
    case 'Assign trainer':m['trainer']=n('trainer');
    case 'Enable cross-branch':case 'Disable cross-branch':m['cross']=op.startsWith('Enable');
    case 'Check in':
@@ -165,7 +176,9 @@ class Club{
     }
     ensure(value>0&&value<=numOf(m['due']),'Check outstanding balance.');
     m['due']-=value;var left=value;
-    for(final bill in bills.where((v)=>v['member']==id&&v['amount']>0)){
+    for(int index=0;index<bills.length;index++){
+     if(bills[index]['member']!=id||bills[index]['amount']==0)continue;
+     final bill=bills[index]=Map<String,dynamic>.of(bills[index]);
      final field=op=='Apply coupon'?'discount':'settled';
      final used=math.min(left,numOf(bill['amount'])-numOf(bill['paid'])-numOf(bill['discount'])-numOf(bill['settled']));
      bill[field]=numOf(bill[field])+used;left-=used;if(left==0)break;
@@ -185,7 +198,7 @@ class Club{
    case 'Schedule class':case 'Recurring class':
     final count=op=='Recurring class'?n('weeks'):1;
     ensure(count<=52&&n('capacity')<=capacity[b],'Check weekly count and capacity.');
-    final dates=List.generate(count,(i)=>iso(DateTime.parse(str('date')+'T00:00:00Z').add(Duration(days:7*i))));
+    final dates=List.generate(count,(i)=>clubDate(DateTime.parse(str('date')+'T00:00:00Z').add(Duration(days:7*i))));
     ensure(dates.first.compareTo(dt)>=0&&!classes.values.any((v)=>v['trainer']==n('trainer')&&v['cancel']==false&&dates.contains(v['date'])&&v['time']==str('time')),'Past date or trainer conflict.');
     for(final date in dates){addClass(b,name,n('trainer'),date,str('time'),n('capacity'));}
    case 'Book class':case 'Cancel booking':
@@ -229,8 +242,8 @@ class Club{
 
  ClubReport report(String op,int b,String period,{int member=0,String role='Owner',String search='',int invoice=0,String? from,String? to}){
   ensure(catalog.containsKey(op)&&can(role,op)&&periods.contains(period)&&b>=0&&b<4,'Choose an available report.');
-  final lo=from??iso(since(period)),hi=to??iso(until(period));
-  ensure(lo.compareTo(iso(start))>=0&&lo.compareTo(hi)<=0&&hi.compareTo(dt)<=0,'Choose dates inside the last 24 months.');
+  final lo=from??clubDate(since(period)),hi=to??clubDate(until(period));
+  ensure(lo.compareTo(clubDate(start))>=0&&lo.compareTo(hi)<=0&&hi.compareTo(dt)<=0,'Choose dates inside the last 24 months.');
   bool range(String d)=>d.compareTo(lo)>=0&&d.compareTo(hi)<=0;
   bool branch(RowData v)=>b==0||v['branch']==b;
   final list=members.values.where((v)=>visible(v,role,b)&&(member==0||member==v['id'])&&(search.isEmpty||'${label(v)} ${v["phone"]} ${trainerName(v)}'.toLowerCase().contains(search.toLowerCase()))).toList();
@@ -278,7 +291,7 @@ class Club{
    final group=<String,int>{};int count=0;
    final begin=op=='Inside now'?today:DateTime.parse(lo+'T00:00:00Z');
    for(var d=op=='Inside now'?today:DateTime.parse(hi+'T00:00:00Z');!d.isBefore(begin);d=d.subtract(const Duration(days:1))){
-    final key=iso(d);
+    final key=clubDate(d);
     for(final m in list){
      final id=m['id'] as int;
      final v=visits[id];

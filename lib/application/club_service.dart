@@ -30,9 +30,8 @@ class ClubController extends AsyncNotifier<Club>{
   saving=true;
   try{
    await prefs.reload();
-   ensure(prefs.getString(slot)==version&&iso(clock())==original.dt,'Reload the gym to get the latest data.');
-   final proposed=Club(clock());
-   for(final row in original.log){proposed.apply(row,row['role']);}
+   ensure(prefs.getString(slot)==version&&clubDate(clock())==original.dt,'Reload the gym to get the latest data.');
+   final proposed=Club.copy(original,clock());
    proposed.apply(input,role);
    final encoded=jsonEncode({'day':proposed.dt,'log':proposed.log});
    ensure(await prefs.setString(slot,encoded),'Could not save in local storage.');

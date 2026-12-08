@@ -33,6 +33,7 @@ class ClubShell extends HookConsumerWidget{
   final tab=useState(0),branch=useState(0),role=useState('Owner'),lang=useState('English'),nightMode=useState(false);
   final query=useTextEditingController(),input=useTextEditingController(),filter=useState('');
   final busy=useState(false),mic=useState(false),speech=useState(true);
+  final lastBrief=useRef('');
   final previous=useRef<RowData?>(null),draft=useState<RowData?>(null),timer=useRef<Timer?>(null);
   final output=useState(''),history=useState<List<String>>([]);
   final device=ref.read(deviceProvider),speaker=ref.read(gymSpeechProvider);
@@ -116,6 +117,7 @@ class ClubShell extends HookConsumerWidget{
     if(op=='Dashboard'||op=='Select branch'){branch.value=dest;tab.value=0;clear();return;}
     if(op=='Export PDF'){ensure(previous.value!=null,'Open a report first.');await execute({...previous.value!,'pdf':true});return;}
     ensure(db.can(r,op),'This role cannot use $op.');
+    if(op=='Invoice PDF'&&a['period']==null)a['period']='24 months';
     if(a['transcript']!=null)history.value=[a['transcript'].toString(),...history.value.take(5)];
     if(r=='Member')a['member']=105;
     if(a['member']!=null&&numOf(a['member'])==0){a['search']=a.remove('member');}
@@ -144,8 +146,7 @@ class ClubShell extends HookConsumerWidget{
         ensure(f.bytes!=null&&f.size<=300000,'Choose a demo file under 300 KB.');
         payload['data']=base64Encode(f.bytes!);payload['file']=f.name;
       }
-      final check=Club(db.now);
-      for(final event in db.log){check.apply(event,event['role']);}
+      final check=Club.copy(db,ref.read(clubProvider.notifier).clock());
       check.apply(payload,r);
       if(!context.mounted)return;
       draft.value=payload;tab.value=2;
@@ -229,6 +230,28 @@ class ClubShell extends HookConsumerWidget{
      for(final v in db.records.where((v)=>v['kind']=='Documents'&&v['member']==id))TextButton(onPressed:()=>guard(()async{await device.saveFile(Attachment(v['file'],v['file'].toString().endsWith('.pdf')?'application/pdf':'image/jpeg',base64Decode(v['data'])));}),child:Text('Download ${v["file"]}')),
     ]))));
   }
+  useEffect((){
+    final monitor=Timer.periodic(const Duration(seconds:20),(_)async{
+     if(!context.mounted||busy.value||mic.value||draft.value!=null||ModalRoute.of(context)?.isCurrent!=true)return;
+     final controller=ref.read(clubProvider.notifier);
+     final stamp=controller.clock();
+     if(clubDate(stamp)!=db.dt){clear();ref.invalidate(clubProvider);return;}
+     final time=hh(stamp.hour*60+stamp.minute);
+     if(r!='Owner')return;
+     for(int j=1;j<=3;j++){
+      if(time.compareTo(db.checkout[j])>=0&&db.occupied(j)>0){
+       await guard(()=>controller.commit({'op':'Close open visits','branch':j,'clock':time},'Owner',db));
+       return;
+      }
+     }
+     if(time==db.brief[b]&&lastBrief.value!=db.dt+time){
+       lastBrief.value=db.dt+time;
+       final note=db.report('Briefing',b,'Today').summary;
+       say(note);await read(note);
+     }
+    });
+    return monitor.cancel;
+  },[db,b,r,lang.value,speech.value]);
   final selected=useMemoized(()=>db.members.values.where((m)=>db.visible(m,r,b)).toList(),[db,b,r]);
   final found=useMemoized(()=>selected.where((m)=>'${db.label(m)} ${m["phone"]} ${db.trainerName(m)}'.toLowerCase().contains(filter.value)).toList(),[selected,filter.value]);
   final due=selected.fold<int>(0,(v,m)=>v+numOf(m['due']));

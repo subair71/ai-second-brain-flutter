@@ -10,7 +10,7 @@ def put(p,s):
 def copy(p):put(p,get(p))
 def between(s,a,b,new=''):return s[:s.index(a)]+new+s[s.index(b,s.index(a)):]
 shutil.copytree('assets',out/'assets',dirs_exist_ok=True)
-for p in ['domain/models','domain/voice','domain/business','domain/gym','data/review','data/voice_ai','data/gym_ai','data/business_ai','application/gym_providers','presentation/desk']:
+for p in ['domain/club','presentation/club','application/club_service','domain/models','domain/voice','domain/business','domain/gym','data/review','data/voice_ai','data/gym_ai','data/business_ai','application/gym_providers','presentation/desk']:
  copy('lib/'+p+'.dart')
 put('pubspec.yaml',between(get('pubspec.yaml'),'  path_provider:','dev_dependencies:',"""  sqlite3: 2.7.5
   pdf: 3.11.3

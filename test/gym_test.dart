@@ -1,3 +1,4 @@
+import 'package:second_brain/domain/business.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -105,7 +106,8 @@ void main(){
      router.currentState!.pop();await tester.pumpAndSettle();
    }
    await tester.scrollUntilVisible(find.text('Gym'),130,scrollable:find.byType(Scrollable).first);await tester.pumpAndSettle();
-   await tester.tap(find.text('Gym'));
+   // Keep the original single-site route under regression coverage.
+   go(49,Sector.gym);
    await capture('gym-chat');
    await tester.tap(find.text('Member desk'));await capture('member-desk');
    await tester.tap(find.text('Add member'));await tester.pumpAndSettle();

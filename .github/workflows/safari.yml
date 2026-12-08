@@ -63,3 +63,36 @@ jobs:
         run: |
           sha256sum bilvok-safari.zip
           gh release create "safari-$GITHUB_RUN_ID" --draft --target "$GITHUB_SHA" --title "Safari demo $GITHUB_RUN_NUMBER" --notes "Private Flutter web output" bilvok-safari.zip
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.2
+      - run: python3 tools/mobile.py
+      - run: dart format lib/domain/club.dart lib/application/club_service.dart lib/presentation/club.dart
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter build apk --release --no-tree-shake-icons --target-platform android-arm,android-arm64
+      - name: Verify and store private test APK
+        if: github.event.repository.private
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          apk=Bilvok-Gym-0.9.0.apk
+          cp build/app/outputs/flutter-apk/app-release.apk "$apk"
+          dir=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$dir/apksigner" verify --verbose "$apk"
+          "$dir/aapt" dump badging "$apk" | grep -F "package: name='com.bilvok.second_brain.club.v090'"
+          unzip -tq "$apk"
+          sha256sum "$apk"
+          gh release create "club-$GITHUB_RUN_ID" --draft --target "$GITHUB_SHA" --title "Bilvok Gym 0.9 test $GITHUB_RUN_NUMBER" --notes "Private test build. Development signing only." "$apk"

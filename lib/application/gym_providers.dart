@@ -9,6 +9,12 @@ import '../domain/business.dart';
 import '../data/business_ai.dart';
 import '../data/business_store.dart';
 import '../data/desk.dart';
+import '../data/review.dart';
+import '../data/voice_ai.dart';
+import '../domain/voice.dart';
+
+final changeService=Provider.family<ChangeService,Sector>((ref,s)=>ChangeService(ref.watch(deskProvider(s))));
+final voiceDecision=Provider<DecisionReader>((ref)=>GeminiDecision(ref.watch(geminiKeysProvider).read));
 final deskProvider=Provider.family<Desk,Sector>((ref,s)=>ref.watch(sectorData(s)) as Desk);
 
 final gymDataProvider=Provider<GymData>((ref){final db=DemoGym();ref.onDispose(db.close);return db;});

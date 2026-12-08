@@ -4,13 +4,14 @@ import '../domain/gym.dart';
 import '../domain/models.dart';
 import 'business_store.dart';
 import 'direct_gemini.dart';
+import 'voice_ai.dart';
 
 class BusinessPlanner implements GymInterpreter{
  final Sector sector;
  final Future<String?> Function() key;
  final GeminiSend send;
  BusinessPlanner(this.sector,this.key,{this.send=sendGemini});
- @override Future<WorkQuery> understand(String text,Attachment? voice,GymRequest? previous)async{
+ @override Future<GymRequest> understand(String text,Attachment? voice,GymRequest? previous)async{
    final prior=previous is WorkQuery&&previous.sector==sector?previous:null;
    final credential=await key();
    if(credential==null||credential.isEmpty){
@@ -39,13 +40,16 @@ class BusinessPlanner implements GymInterpreter{
      'limit':{'type':'INTEGER'}
    };
    final res=await send(DirectGemini.endpoint,{'x-goog-api-key':credential},{
-     'systemInstruction':{'parts':[{'text':'''Plan one read-only query for a fictional ${sector.title} business, AED. Call queryBusiness only. Never supply SQL or numbers as answers. Transcribe exactly into transcript. ml true for Malayalam or Manglish. Data ${dayKey(historyStart(now))} through ${dayKey(now)}. year = rolling 12 months, month/week to date, compare previous vs current month grouped by month, custom ISO start and end inclusive. Options: ${jsonEncode(choices)}. sales = invoiced revenue, paid = receipts against invoices issued in range, dues = outstanding against those invoices, profit = sales minus recorded costs. $catalog. Clients: ${sector==Sector.construction?clients.take(6).toList():clients}. Register reports ${sector.registers.map((m)=>m.name).join(',')} list dated entries; filter by a single subject or stage, no grouping. For other reports filter is one exact English catalog name or reference ID, empty for all. Group item for products, services or projects, person for cleaners, client for customers, month/day for time series, none for detail. For rankings use group, order desc or asc, limit N, otherwise limit 0. Use pdf for PDF request, chart for charts. Previous context ${jsonEncode(prior?.context)}. Resolve follow-ups. repeat only for same query as PDF or chart. Unknown for other industries, writes, unsupported filters, or unavailable facts.''' }]},
+     'systemInstruction':{'parts':[{'text':'''${changeRules(sector)}
+Plan one request for a fictional ${sector.title} business, AED. Call queryBusiness for reports. Never supply SQL or numbers as answers. Transcribe exactly into transcript. ml true for Malayalam or Manglish. Data ${dayKey(historyStart(now))} through ${dayKey(now)}. year = rolling 12 months, month/week to date, compare previous vs current month grouped by month, custom ISO start and end inclusive. Options: ${jsonEncode(choices)}. sales = invoiced revenue, paid = receipts against invoices issued in range, dues = outstanding against those invoices, profit = sales minus recorded costs. $catalog. Clients: ${sector==Sector.construction?clients.take(6).toList():clients}. Register reports ${sector.registers.map((m)=>m.name).join(',')} list dated entries; filter by a single subject or stage, no grouping. For other reports filter is one exact English catalog name or reference ID, empty for all. Group item for products, services or projects, person for cleaners, client for customers, month/day for time series, none for detail. For rankings use group, order desc or asc, limit N, otherwise limit 0. Use pdf for PDF request, chart for charts. Previous context ${jsonEncode(prior?.context)}. Resolve follow-ups. repeat only for same query as PDF or chart. Unknown for other industries, unsupported filters, or unavailable facts.''' }]},
      'contents':[{'role':'user','parts':[if(voice==null){'text':text}else{'inlineData':{'mimeType':voice.mime,'data':base64Encode(voice.bytes)}}]}],
-     'tools':[{'functionDeclarations':[{'name':'queryBusiness','description':'Read one local report','parameters':{'type':'OBJECT','properties':fields,'required':['measure','period','transcript','pdf','ml']}}]}],
-     'toolConfig':{'functionCallingConfig':{'mode':'ANY','allowedFunctionNames':['queryBusiness']}}
+     'tools':[{'functionDeclarations':[changeTool(sector),{'name':'queryBusiness','description':'Read one local report','parameters':{'type':'OBJECT','properties':fields,'required':['measure','period','transcript','pdf','ml']}}]}],
+     'toolConfig':{'functionCallingConfig':{'mode':'ANY','allowedFunctionNames':['queryBusiness','prepareChange']}}
    });
    try{
      final parts=res['candidates'][0]['content']['parts'] as List;
+     final draft=parseChange(parts,sector,voice==null?text:'');
+     if(draft!=null)return draft;
      final call=parts.map((p)=>p['functionCall']).singleWhere((v)=>v!=null&&v['name']=='queryBusiness');
      final a=call['args'] as Json;
      String get(String k,[String fallback=''])=>(a[k] as String?)?.trim().isNotEmpty==true?(a[k] as String).trim():fallback;

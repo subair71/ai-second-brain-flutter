@@ -13,6 +13,11 @@ class GymChat extends HookConsumerWidget{
    final chat=gymChatProvider(sector);
    final history=ref.watch(chat);
    final speak=ref.watch(gymVoiceProvider);
+   final pending=useState<Review?>(null);
+   final notice=useState('');
+   final review=pending.value;
+   final lastMember=useState<GymRequest?>(null);
+   final prior=lastMember.value??history.firstOrNull?.request;
    final recording=useState(false);
    final active=useRef(false);
    final seconds=useState(0);
@@ -29,22 +34,71 @@ class GymChat extends HookConsumerWidget{
    void showReport(GymRequest req,{bool voice=false}){
      try{
      final result=ref.read(sectorData(sector)).report(req,DateTime.now());
+     lastMember.value=null;
      ref.read(chat.notifier).state=[result,...history.take(9)];
      input.clear();
      FocusScope.of(context).unfocus();
      go(50,(result,voice&&speak));
      }catch(e){say(e);}
    }
+   Future<void> announce(String line,bool ml)async{
+     if(!speak)return;
+     try{await speaker.sayText(line,ml);}catch(_){if(context.mounted)say('Check phone speech settings.');}
+   }
+   void decide(Decision answer){
+     final current=pending.value;
+     if(current==null||!context.mounted||ModalRoute.of(context)?.isCurrent!=true)return;
+     final ml=current.request.malayalam;
+     if(answer==Decision.unclear){
+       notice.value='Nothing saved. Say “confirm” or “cancel” only.';
+       unawaited(announce(ml?'സ്ഥിരീകരിക്കുക അല്ലെങ്കിൽ റദ്ദാക്കുക എന്ന് പറയൂ.':notice.value,ml));return;
+     }
+     pending.value=null;
+     input.clear();
+     if(answer==Decision.cancel){
+       current.cancel();notice.value='Cancelled · No changes made';
+       unawaited(announce(ml?'റദ്ദാക്കി.':notice.value,ml));return;
+     }
+     try{
+       current.confirm(DateTime.now());
+       ref.read(chat.notifier).state=[];
+       notice.value='Saved · ${current.title}\n${current.reference}\n${current.details}';
+       if(gym&&['Check in','Check out','Renew 30 days','Add member','Collect fees','Change plan','Edit profile'].contains(current.request.action)){
+         lastMember.value=GymRequest(GymTopic.profile,'Member',member:current.reference.split(' ').first.substring(1));
+       }else{lastMember.value=null;}
+       unawaited(announce(ml?'മാറ്റം സേവ് ചെയ്തു. ${current.reference}':'Saved. ${current.title}. ${current.reference}',ml));
+     }catch(e){notice.value='Not saved. ${e.toString().replaceFirst("Exception: ","")}';say(e);}
+   }
    Future<void> ask(Attachment? audio)async{
      final words=input.text.trim();
      if(audio==null&&words.isEmpty)throw Exception('Type a question or tap the microphone.');
+     if(pending.value!=null){
+       final original=pending.value;
+       final answer=audio==null?decisionFor(words):await ref.read(voiceDecision).read(audio);
+       if(context.mounted&&identical(pending.value,original))decide(answer);
+       return;
+     }
      if(audio==null&&!w.flag('chat',true)){
        final local=gym?localGym(words,history.firstOrNull?.request):localWork(sector,words,history.firstOrNull?.request as WorkQuery?);
        if(local==null)throw Exception('Choose a report or enable AI answers in preferences.');
        showReport(local);return;
      }
-     final request=await ref.read(sectorAI(sector)).understand(words,audio,history.firstOrNull?.request);
-     if(context.mounted)showReport(request,voice:audio!=null);
+     final request=await ref.read(sectorAI(sector)).understand(words,audio,prior);
+     if(!context.mounted||ModalRoute.of(context)?.isCurrent!=true)return;
+     if(request is VoiceChange){
+       try{
+         final proposal=ref.read(changeService(sector)).prepare(request,DateTime.now());
+         input.clear();FocusScope.of(context).unfocus();
+         notice.value='';pending.value=proposal;
+         final prompt=request.malayalam?'സ്ഥിരീകരിക്കുക അല്ലെങ്കിൽ റദ്ദാക്കുക എന്ന് പറയൂ.':'Say confirm or cancel.';
+         if(audio!=null)await announce('${proposal.title}. ${proposal.reference}. ${proposal.details}. $prompt',request.malayalam);
+       }catch(e){
+         notice.value='Not saved · ${e.toString().replaceFirst("Exception: ","")}';
+         if(audio!=null)unawaited(announce(notice.value,request.malayalam));
+       }
+       return;
+     }
+     notice.value='';showReport(request,voice:audio!=null);
    }
    Future<void> stop()async{
      timer.value?.cancel();
@@ -78,14 +132,23 @@ class GymChat extends HookConsumerWidget{
      showReport(GymRequest(topic,topic.title));
    }
    return frame([
-     if(recording.value)...[gap(32),orb(172),gap(12),wave(),gap(),desc('Speak now. Audio is sent when you stop or after 30 seconds.',center:true)]else...[
+     if(recording.value)...[if(review!=null)...[head('Confirm or cancel'),small(review.reference),txt(review.details,bold:true)],gap(32),orb(172),gap(12),wave(),gap(),desc('Speak now. Audio is sent when you stop or after 30 seconds.',center:true)]else if(review!=null)...[
+       top('Review change',onBack:()=>decide(Decision.cancel)),
+       small('${sector.title}  /  Today’s demo  /  Not saved yet'),gap(10),
+       card(col([txt(review.title,size:21,bold:true,color:purple),gap(8),txt(review.reference,bold:true),gap(12),txt(review.details)])),
+       gap(12),small('You said'),txt(review.request.words),gap(12),
+       txt('Say “confirm” or “cancel”',bold:true),small('“സ്ഥിരീകരിക്കുക”  /  “റദ്ദാക്കുക”'),
+       if(notice.value.isNotEmpty)...[gap(8),txt(notice.value,color:red)]
+     ]else...[
      top(sector==Sector.consultancy?'Consultancy AI':'${sector.title} Assistant',right:circle('KeyRound',()=>showDialog<void>(context:context,builder:(_)=>const GeminiDialog()))),
+     if(notice.value.isNotEmpty)...[card(txt(notice.value,bold:true),color:notice.value.startsWith('Saved')?mint:peach),gap(10)],
      banner([txt(sector.company.toUpperCase(),size:11,spacing:1.5,bold:true,color:white),gap(10),
        txt(sector.headline,size:24,color:white,bold:true),gap(8),
        txt(gym?'12 months  /  10 trainers':'12 months  /  AED',size:14,color:white)],size:144),
      gap(10),card(item('Layers',sector.deskTitle,gym?'Profiles, passes, visits & payments':'Manage today’s records and registers',()=>openDesk(sector),color:mint),padding:10),
-     gap(12),small('Sample data · English / മലയാളം. Questions and previous filters go to Gemini. Audio sends on stop or after 30 seconds.'),
+     gap(12),small('Demo only · Audio and queries go to Gemini on stop or after 30s. Use fictional data. Changes reset daily.'),
      Row(children:[Expanded(child:txt('Speak answers',bold:true)),Switch(value:speak,onChanged:(v)=>ref.read(gymVoiceProvider.notifier).state=v)]),
+     press(card(col([txt('Try a voice command',color:purple,bold:true),gap(3),txt(sector.example),gap(3),small('Tap to try · Review before saving')]),padding:12),()=>input.text=sector.example),
      if(history.isNotEmpty)...[
        head('Conversation'),for(final r in history)...[
          Align(alignment:Alignment.centerRight,child:card(txt(r.request.words),color:lavender,padding:12)),gap(6),
@@ -104,8 +167,9 @@ class GymChat extends HookConsumerWidget{
      txt('Listening  ·  ${seconds.value} / 30 s',center:true,bold:true,color:purple),gap(8),
      button('Stop & send',mic,icon:'Mic'),action('Discard recording',cancel)
    ]):col([
-     button('Tap to speak',mic,icon:'Mic'),gap(8),
-     Row(children:[Expanded(child:field(input,'Ask a question')),wide(8),circle('ArrowUp',()=>run(ref,()=>ask(null)))])
+     button(review==null?'Tap to speak':'Speak confirmation',mic,icon:'Mic'),gap(8),
+     if(review!=null)Row(children:[Expanded(child:action('Cancel',()=>decide(Decision.cancel),color:red)),Expanded(child:button('Confirm',()=>decide(Decision.confirm),light:true))])else
+     Row(children:[Expanded(child:field(input,'Ask or give a command')),wide(8),circle('ArrowUp',()=>run(ref,()=>ask(null)))])
    ]));
  }
 }

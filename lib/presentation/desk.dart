@@ -37,7 +37,7 @@ class DeskScreen extends HookConsumerWidget {
      final actions=<String>[];
      final details=<String>[];
      if(m!=null){
-       name=r['subject'];sub='${r["stage"]}  ·  ${r["dt"]}';
+       name='#$id  ${r["subject"]}';sub='${r["stage"]}  ·  ${r["dt"]}';
        details.addAll(['${r["note"]}','Due ${r["due"]}  ·  AED ${r["amount"]}']);
        final i=m.stages.indexOf(r['stage']);
        if(i+1<m.stages.length)actions.add(m.stages[i+1]);
@@ -58,7 +58,7 @@ class DeskScreen extends HookConsumerWidget {
        details.addAll(['${r["ref"]}  /  ${r["client"]}','Revenue AED ${r["revenue"]}  ·  Balance AED $bal']);
        if(bal>0)actions.add('Collect balance');
        if(s==Sector.trading||s==Sector.grocery){
-         details.add('Unit price AED ${r["revenue"]~/r["qty"]}');
+         details.add('Unit price AED ${r["unitPrice"]}');
          if(s==Sector.grocery)details.add('Expires in ${r["materials"]} days');
          actions.addAll(['Sell units','Restock']);
        }

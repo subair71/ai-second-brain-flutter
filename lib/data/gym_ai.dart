@@ -2,6 +2,8 @@ import 'dart:convert';
 import '../domain/gym.dart';
 import '../domain/models.dart';
 import 'direct_gemini.dart';
+import 'voice_ai.dart';
+import '../domain/business.dart';
 
 class GeminiGym implements GymInterpreter{
  final Future<String?> Function() key;
@@ -29,16 +31,19 @@ class GeminiGym implements GymInterpreter{
      for(final k in ['limit','minimum'])k:{'type':'INTEGER'}
    };
    final res=await send(DirectGemini.endpoint,{'x-goog-api-key':credential},{
-     'systemInstruction':{'parts':[{'text':'''You are the read-only query planner for a fictional gym, local date ${dayKey(today)}, weekday ${today.weekday} (Mon=1), data from ${dayKey(historyStart(today))} through today at 20:30. Always call queryGym. Transcribe the user literally (Malayalam, English or mixed) into transcript. Set ml for Malayalam. Never generate SQL or invent results.
-Available topics: $choices. Use unknown if a request needs missing data, a write, unsupported filters or is unrelated. Use repeat for PDF or chart of the last report. Set pdf if asked for PDF and chart for graph. Previous query context: ${jsonEncode(previous?.context)}. Resolve follow-up pronouns to the same member; clear member for new gym-wide questions. For "his fees" choose fees, default period year. For a changed date only reuse the topic and filters. Never infer an ID from a count like 6 months. Use member as bare registration digits (even if spoken in Malayalam), exact Romanized full name, or empty for all. Use pass for a membership card or gym pass. Profile for identity, trainer or plan of one person. Use attendance for whether someone visited and how often, arrivals/departures for check-in/out, inside for still here, absent for no visits, ranking for most visits, trainers for most assigned active members, growth for new signups over months. Payments means revenue, dues unpaid, expenses costs, profit receipts minus costs. Group by month/day/hour/member/plan/trainer/category for aggregates, none for details. Group hour only for visits. Only use category for expenses (Salary, Rent, Supplies, Electricity), plan Basic/Plus. Use trainer for a coach's name. Time bounds after inclusive, before exclusive HH:mm for visits. minimum is minimum group count or money. Use limit for top N, order desc for highest, asc lowest. Default 0 for no limit/minimum and empty strings for unused filters. week = this Monday through today. month = this month to date. compare = last month vs current month. year = rolling 12 months. For other dates use custom with ISO yyyy-MM-dd start and end, capped at today except upcoming renewals. Only current snapshot for active, members, expired, inside, profile and trainers. Do not interpret counts, dates or money as registration numbers.'''}]},
+     'systemInstruction':{'parts':[{'text':'''${changeRules(Sector.gym)}
+You are the voice planner for a fictional gym, local date ${dayKey(today)}, weekday ${today.weekday} (Mon=1), data from ${dayKey(historyStart(today))} through today at 20:30. For read requests call queryGym. Transcribe the user literally (Malayalam, English or mixed) into transcript. Set ml for Malayalam. Never generate SQL or invent results.
+Available topics: $choices. Use unknown if a request needs missing data, unsupported filters or is unrelated. Use repeat for PDF or chart of the last report. Set pdf if asked for PDF and chart for graph. Previous query context: ${jsonEncode(previous?.context)}. Resolve follow-up pronouns to the same member; clear member for new gym-wide questions. For "his fees" choose fees, default period year. For a changed date only reuse the topic and filters. Never infer an ID from a count like 6 months. Use member as bare registration digits (even if spoken in Malayalam), exact Romanized full name, or empty for all. Use pass for a membership card or gym pass. Profile for identity, trainer or plan of one person. Use attendance for whether someone visited and how often, arrivals/departures for check-in/out, inside for still here, absent for no visits, ranking for most visits, trainers for most assigned active members, growth for new signups over months. Payments means revenue, dues unpaid, expenses costs, profit receipts minus costs. Group by month/day/hour/member/plan/trainer/category for aggregates, none for details. Group hour only for visits. Only use category for expenses (Salary, Rent, Supplies, Electricity), plan Basic/Plus. Use trainer for a coach's name. Time bounds after inclusive, before exclusive HH:mm for visits. minimum is minimum group count or money. Use limit for top N, order desc for highest, asc lowest. Default 0 for no limit/minimum and empty strings for unused filters. week = this Monday through today. month = this month to date. compare = last month vs current month. year = rolling 12 months. For other dates use custom with ISO yyyy-MM-dd start and end, capped at today except upcoming renewals. Only current snapshot for active, members, expired, inside, profile and trainers. Do not interpret counts, dates or money as registration numbers.'''}]},
      'contents':[{'role':'user','parts':[
        if(voice!=null){'inlineData':{'mimeType':voice.mime,'data':base64Encode(voice.bytes)}}else{'text':text}
      ]}],
-     'tools':[{'functionDeclarations':[{'name':'queryGym','description':'Run a filtered local gym report.','parameters':{'type':'OBJECT','properties':fields,'required':['topic','transcript','pdf','ml','period']}}]}],
-     'toolConfig':{'functionCallingConfig':{'mode':'ANY','allowedFunctionNames':['queryGym']}}
+     'tools':[{'functionDeclarations':[changeTool(Sector.gym),{'name':'queryGym','description':'Run a filtered local gym report.','parameters':{'type':'OBJECT','properties':fields,'required':['topic','transcript','pdf','ml','period']}}]}],
+     'toolConfig':{'functionCallingConfig':{'mode':'ANY','allowedFunctionNames':['queryGym','prepareChange']}}
    });
    try{
      final parts=res['candidates'][0]['content']['parts'] as List;
+     final draft=parseChange(parts,Sector.gym,voice==null?text:'');
+     if(draft!=null)return draft;
      final call=parts.map((p)=>p['functionCall']).singleWhere((v)=>v!=null&&v['name']=='queryGym');
      final obj=call['args'] as Json;
      String get(String k)=>(obj[k] as String? ??'').trim();

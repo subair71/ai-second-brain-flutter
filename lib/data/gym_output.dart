@@ -7,11 +7,12 @@ import '../domain/models.dart';
 
 class GymSpeaker{
  final _tts=FlutterTts();
- Future<void> speak(GymReport r)async{
+ Future<void> speak(GymReport r)=>sayText(r.reply,r.request.malayalam);
+ Future<void> sayText(String words,bool ml)async{
    await _tts.stop();
-   await _tts.setLanguage(r.request.malayalam?'ml-IN':'en-IN');
+   await _tts.setLanguage(ml?'ml-IN':'en-IN');
    await _tts.setSpeechRate(0.46);
-   await _tts.speak(r.reply);
+   await _tts.speak(words);
  }
  Future<void> stop()async{try{await _tts.stop();}catch(_){}}
 }

@@ -52,6 +52,8 @@ Database _seed(Sector s,DateTime day){
      }
    }
  }
+ db.execute('CREATE TABLE rates(ref TEXT PRIMARY KEY,price INTEGER,cost INTEGER)');
+ if(s==Sector.grocery||s==Sector.trading)db.execute('INSERT INTO rates SELECT ref,revenue/qty,cost/qty FROM ledger WHERE dt=?',[dayKey(day)]);
  db.execute('CREATE TABLE tickets(kind TEXT,dt TEXT,subject TEXT,note TEXT,amount INTEGER,due TEXT,stage TEXT)');
  final add=db.prepare('INSERT INTO tickets VALUES(?,?,?,?,?,?,?)');
  for(final m in s.registers){
@@ -93,8 +95,8 @@ class BusinessStore with Desk implements GymData {
    final date=lo==hi?hi:'$lo - $hi';
    final db=open(day);
    if(m.flow.isNotEmpty){
-     final records=db.select('''SELECT * FROM tickets WHERE kind=? AND dt BETWEEN ? AND ? AND instr(lower(subject||' '||note||' '||stage),lower(?))>0 ORDER BY dt DESC,rowid DESC''',[m.name,lo,hi,q.filter]);
-     final rows=<GymRow>[for(final t in records.take(q.limit>0?q.limit:records.length))(label:'${t["dt"]} ${t["subject"]}',value:'${t["stage"]} / AED ${t["amount"]}')];
+     final records=db.select('''SELECT rowid AS ticket,* FROM tickets WHERE kind=? AND dt BETWEEN ? AND ? AND instr(lower(subject||' '||note||' '||stage),lower(?))>0 ORDER BY dt DESC,rowid DESC''',[m.name,lo,hi,q.filter]);
+     final rows=<GymRow>[for(final t in records.take(q.limit>0?q.limit:records.length))(label:'#${t["ticket"]} ${t["dt"]} ${t["subject"]}',value:'${t["stage"]} / AED ${t["amount"]}')];
      return GymReport(q,date,rows,'${rows.length}',q.malayalam?'${m.ml}: ${rows.length}':'${m.title}: ${rows.length}. ${rows.isEmpty?"":rows.first.label+" "+rows.first.value}','Register entries');
    }
    final args=<Object?>[lo,hi];
@@ -104,7 +106,7 @@ class BusinessStore with Desk implements GymData {
      args.addAll(List.filled(4,q.filter.trim().toLowerCase()));
    }
    final condition=switch(m){
-     Measure.expiry=>'materials<=7',Measure.occupied=>"status='Occupied'",Measure.vacant=>"status='Available'",Measure.arrivals=>"status='Occupied'",Measure.departures=>"status='Checked out'",Measure.low=>'level<20',Measure.bookings=>"status!='Absent'",Measure.completed=>"status='Completed'",Measure.pending=>"status='Scheduled'",Measure.cancelled=>"status='Cancelled'",Measure.absent=>"status='Absent'",Measure.staff=>"status!='Absent'",Measure.dues=>'revenue>paid',Measure.paid||Measure.sales=>'revenue>0',_=>'1=1'
+     Measure.orders=>'qty>0',Measure.expiry=>'materials<=7',Measure.occupied=>"status='Occupied'",Measure.vacant=>"status='Available'",Measure.arrivals=>"revenue>0",Measure.departures=>"status='Checked out'",Measure.low=>'level<20',Measure.bookings=>"status!='Absent'",Measure.completed=>"status='Completed'",Measure.pending=>"status='Scheduled'",Measure.cancelled=>"status='Cancelled'",Measure.absent=>"status='Absent'",Measure.staff=>"status!='Absent'",Measure.dues=>'revenue>paid',Measure.paid||Measure.sales=>'revenue>0',_=>'1=1'
    };
    where.add(condition);
    final value=switch(m){

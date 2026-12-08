@@ -11,6 +11,7 @@ import '../application/providers.dart';
 import '../domain/gym.dart';
 import '../application/gym_providers.dart';
 import '../domain/business.dart';
+import '../domain/voice.dart';
 part 'business.dart';
 part 'desk.dart';
 part 'gym.dart';

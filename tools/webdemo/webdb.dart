@@ -7,6 +7,7 @@ import '../domain/gym.dart';
 import 'desk.dart';
 import 'business_store.dart';
 import 'gym_seed.dart';
+export 'package:sqlite3/common.dart' show ResultSet;
 typedef Database=CommonDatabase;
 late WasmSqlite3 sqlite3;
 Future<void> loadDb()async{
@@ -35,14 +36,15 @@ void restoreOperations(Sector s,DateTime d,Database db){
   final r=Replay(db,s);
   for(final entry in operations(s,d)){
    final m=entry[2]==null?null:s.registers.singleWhere((m)=>m.name==entry[2]);
-   r.apply(d,entry[0],id:entry[1],module:m,name:entry[3],note:entry[4],amount:entry[5],due:entry[6],extra:entry[7],values:entry[8]);
+   final stamp=entry.length>9?DateTime.parse(entry[9] as String):DateTime(d.year,d.month,d.day,20,30);
+   r.apply(stamp,entry[0],id:entry[1],module:m,name:entry[3],note:entry[4],amount:entry[5],due:entry[6],extra:entry[7],values:entry[8]);
   }
  }catch(_){throw Exception('Could not restore saved changes. Stored records were preserved.');}finally{restoring=false;}
 }
 void saveOperation(Sector s,DateTime d,String cmd,int id,Measure? module,String name,String note,int amount,String due,String extra,Map<String,dynamic> values){
  if(restoring)return;
  try{
-   final ops=operations(s,d)..add([cmd,id,module?.name,name,note,amount,due,extra,values]);
+   final ops=operations(s,d)..add([cmd,id,module?.name,name,note,amount,due,extra,values,d.toIso8601String()]);
    save(key(s).toJS,jsonEncode({'day':dayKey(d),'items':ops}).toJS);
  }catch(_){throw Exception('Browser storage unavailable. The change was not saved.');}
 }

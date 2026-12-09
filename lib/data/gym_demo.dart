@@ -5,9 +5,11 @@ import 'gym_seed.dart';
 import 'desk.dart';
 import '../domain/business.dart';
 class DemoGym with Desk implements GymData{
+ final bool persistent;
+ DemoGym({this.persistent=false});
  @override Sector get sector=>Sector.gym;
  @override Database open(DateTime day){
-   if(_db==null||_day!=dayKey(day)){close();_db=openSnapshot(sector,day,()=>seedGym(day));_day=dayKey(day);}
+   if(_db==null||(!persistent&&_day!=dayKey(day))){close();_db=openSnapshot(sector,day,()=>seedGym(day),persistent:persistent);_day=dayKey(day);}
    return _db!;
  }
  Database? _db;
@@ -21,8 +23,19 @@ class DemoGym with Desk implements GymData{
    final lo=dayKey(from),hi=dayKey(to);
    final span=lo==hi?lo:'$lo - $hi';
    final member=q.member.trim().replaceFirst(RegExp(r'^#'),'');
-   final person=member.isEmpty?null:db.select('SELECT * FROM members WHERE id=? OR lower(name)=lower(?)',[int.tryParse(member)??-1,member]);
-   if(person!=null&&person.length!=1)throw Exception('No exact member match. Use a registration number from the member desk.');
+   ResultSet? person;
+   if(member.isNotEmpty){
+     final parsedId=int.tryParse(member);
+     person=db.select('SELECT * FROM members WHERE id=? OR lower(name)=lower(?)',[parsedId??-1,member]);
+     if(person.isEmpty&&parsedId==null){
+       person=db.select("SELECT * FROM members WHERE lower(name) LIKE '%' || lower(?) || '%' ORDER BY id LIMIT 6",[member]);
+       if(person.length>1){
+         final matches=person.take(5).map((r)=>'#${r["id"]} ${r["name"]}').join(', ');
+         throw Exception('Multiple members match "$member": $matches. Specify a member number.');
+       }
+     }
+     if(person.length!=1)throw Exception('No exact member match. Use a registration number from the member desk.');
+   }
    final m=person?.first;
    final who=m==null?'':'#${m["id"]} ${m["name"]}';
    final args=<Object?>[];
@@ -57,13 +70,23 @@ class DemoGym with Desk implements GymData{
    var group=q.group;
    if(group=='none')group='';
    bool dated=true;
-   if(visit){
+   if(t==GymTopic.sessions){
+     source='pt_sessions p JOIN members m ON m.id=p.member_id';date='p.dt';
+     const clock='p.slot';
+     hour="substr(p.slot,1,2)||':00'";
+     for(final bound in [q.after,q.before]){
+       if(bound.isNotEmpty&&!RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(bound))throw Exception('Use HH:mm for visit times.');
+     }
+     if(q.after.isNotEmpty)cond('$clock>=?',q.after);
+     if(q.before.isNotEmpty)cond('$clock<?',q.before);
+     value="p.trainer||' '||p.slot||' ('||p.status||')'";
+     if(lo!=hi||m!=null)value="p.dt||'  '||$value";
+   }else if(visit){
      source='visits v JOIN members m USING(id)';date='v.dt';
      final clock=t==GymTopic.departures?'v.departed':'v.arrived';
      hour="substr($clock,1,2)||':00'";
      if(t==GymTopic.departures)conditions.add('v.departed IS NOT NULL');
      if(t==GymTopic.inside)conditions.add('v.departed IS NULL');
-     if(t==GymTopic.sessions)conditions.add('m.id%5=0');
      for(final bound in [q.after,q.before]){
        if(bound.isNotEmpty&&!RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(bound))throw Exception('Use HH:mm for visit times.');
      }
@@ -71,7 +94,6 @@ class DemoGym with Desk implements GymData{
      if(q.before.isNotEmpty)cond('$clock<?',q.before);
      value=switch(t){
        GymTopic.arrivals||GymTopic.departures=>clock,
-       GymTopic.sessions=>"m.trainer||' '||v.arrived",
        _=>"v.arrived||' - '||coalesce(v.departed,'Inside')"
      };
      if(lo!=hi||m!=null)value="v.dt||'  '||$value";
@@ -122,7 +144,7 @@ class DemoGym with Desk implements GymData{
    final score=money?'sum($amount)':'count(*)';
    final sort=q.order=='asc'?'ASC':'DESC';
    final order=grouped?(q.order=='asc'||q.order=='desc'||!['day','month'].contains(group)?'total $sort, k':'k'):
-     (visit?'v.dt DESC, v.arrived':dated?'$date DESC, k':'k');
+     (t==GymTopic.sessions?'p.dt DESC, p.slot':visit?'v.dt DESC, v.arrived':dated?'$date DESC, k':'k');
    if(q.minimum>0&&!grouped)throw Exception('Choose a grouping for the minimum filter.');
    final having=grouped&&q.minimum>0?'HAVING $score>=?':'';
    if(having.isNotEmpty)args.add(q.minimum);
@@ -137,7 +159,7 @@ class DemoGym with Desk implements GymData{
      ? db.select('SELECT coalesce(sum(total),0) AS complete FROM ($query)',args).first['complete'] as int
      : bars.fold<int>(0,(a,b)=>a+b);
    final fee=t==GymTopic.fees&&m!=null&&!grouped;
-   final caption=money?'AED':visit?'Visits':t==GymTopic.trainers?'Active members':grouped?'Records':'Entries';
+   final caption=money?'AED':t==GymTopic.sessions?'Sessions':visit?'Visits':t==GymTopic.trainers?'Active members':grouped?'Records':'Entries';
    final metric=money?'AED $total':fee&&rows.isNotEmpty?rows.first.value.split('  ').last:'$total';
    final subject=who.isEmpty?'':'$who. ';
    final names=rows.take(3).map((r)=>r.label).join(', ');
@@ -146,6 +168,8 @@ class DemoGym with Desk implements GymData{
      reply=ml?'${subject}ഈ കാലയളവിൽ രേഖകളില്ല.':'${subject}No matching records for this period.';
    }else if(m!=null&&t==GymTopic.inside){
      reply=ml?'${subject}ഇപ്പോൾ ജിമ്മിലുണ്ട്.':'${subject}Currently inside.';
+   }else if(m!=null&&t==GymTopic.sessions&&!grouped){
+     reply=ml?'${subject}$total പേഴ്സണൽ ട്രെയിനിംഗ് സെഷനുകൾ. അവസാനമായി ${rows.first.value}.':'${subject}$total PT sessions. Latest: ${rows.first.value}.';
    }else if(m!=null&&visit&&!grouped){
      reply=ml?'${subject}$total ദിവസം ഹാജരായി. അവസാനമായി ${rows.first.value}.':'${subject}Visited on $total days. Latest: ${rows.first.value}.';
    }else if(fee){

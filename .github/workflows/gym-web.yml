@@ -1,0 +1,64 @@
+name: Bilvok Gym web build
+on:
+  push:
+    branches: ['web/sync-gym-main']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.2
+      - name: Verify application and performance regressions
+        run: |
+          flutter pub get
+          flutter test --reporter expanded
+      - name: Assemble web entry point and offline assets
+        run: |
+          set -eu
+          python3 tools/webdemo/prepare.py
+          cd web_target
+          curl -fsSL --retry 2 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosansmalayalam/NotoSansMalayalam%5Bwdth,wght%5D.ttf' -o assets/Malayalam.ttf
+          curl -fsSL --retry 2 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosansmalayalam/OFL.txt' -o assets/Malayalam-OFL.txt
+          for tag in sqlite3-2.7.5 sqlite3-2.7.6 sqlite3-2.7.4 sqlite3-2.7.3; do
+            if curl -fsSL "https://github.com/simolus3/sqlite3.dart/releases/download/$tag/sqlite3.wasm" -o web/sqlite3.wasm; then break; fi
+          done
+          test -s web/sqlite3.wasm
+          python3 -m pip install Pillow -q
+          python3 - <<'PY'
+          from PIL import Image
+          im=Image.open('assets/orb.png').convert('RGBA')
+          im.thumbnail((380,380),Image.Resampling.LANCZOS)
+          im.save('assets/orb.png', optimize=True)
+          canvas=Image.new('RGBA',(512,512),'#211d44')
+          canvas.alpha_composite(im.resize((512,512)))
+          canvas.convert('RGB').save('web/icon.png')
+          canvas.resize((96,96)).convert('RGB').save('web/launch.png')
+          canvas.resize((192,192)).convert('RGB').save('web/icon192.png')
+          PY
+      - name: Compile Flutter for Safari
+        run: |
+          cd web_target
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter build web --release --no-web-resources-cdn
+          cd build/web
+          rm -rf canvaskit/experimentalWebParagraph canvaskit/chromium/*.symbols canvaskit/*.symbols canvaskit/skwasm*
+          test -s main.dart.js
+          test -s sqlite3.wasm
+          du -sh .
+          zip -qr ../../../bilvok-safari.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bilvok-gym-web
+          path: bilvok-safari.zip
+          if-no-files-found: error
+          retention-days: 3

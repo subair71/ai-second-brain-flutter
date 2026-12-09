@@ -50,6 +50,13 @@ Iterable<int> seedGymSteps(Database db,DateTime day)sync*{
  }
  yield 1;
  db.execute('''
+ CREATE TABLE pt_sessions AS
+ SELECT m.id AS member_id,d.dt,m.trainer,
+ printf('%02d:%02d',7+(m.id+d.n)%12,(m.id%2)*30) AS slot,
+ CASE WHEN d.n=0 AND (m.id+d.n)%3=0 THEN 'Scheduled' ELSE 'Completed' END AS status
+ FROM members m JOIN days d ON d.dt BETWEEN m.joined AND m.expires
+ WHERE m.id%5=0 AND (d.n=0 OR (m.id+d.n)%14=0);
+ CREATE INDEX ptDate ON pt_sessions(dt,member_id);
  CREATE TABLE bills AS SELECT id,dt,price AS amount,
  CASE WHEN id%8=0 AND n<30 THEN 0 ELSE price END AS paid,
  CASE WHEN dt=joined THEN 'New' ELSE 'Renewal' END AS kind

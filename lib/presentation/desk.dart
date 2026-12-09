@@ -9,20 +9,27 @@ class DeskScreen extends HookConsumerWidget {
    final s=sector,m=module;
    final desk=ref.watch(deskProvider(s));
    final search=useTextEditingController();
+   final gymTab=useState('members');
+   final tab=gymTab.value;
    final now=DateTime.now();
    final scope=(s,m,dayKey(now));
-   final data=ref.watch(filteredRecords(scope));
+   final query=ref.watch(deskFilter(scope));
+   final activeTab=(dayKey(now),tab,query);
+   final revision=useState(0);
+   final register=useMemoized(()=>s==Sector.gym&&tab!='members'?desk.listGymItems(now,tab,search:query):null,[s,activeTab,revision.value]);
+   final data=register??ref.watch(filteredRecords(scope));
    final filter=ref.watch(deskFilter(scope).notifier);
    final gym=s==Sector.gym;
    void report(GymRequest q){
      try{go(50,(ref.read(sectorData(s)).report(q,DateTime.now()),false));}catch(e){say(e);}
    }
    Future<void> edit(String cmd,[Map<String,dynamic>? r])async{
-     final form=await showDialog<List<String>>(context:context,builder:(_)=>DeskForm(cmd,r,m));
+     final form=await showDialog<List<String>>(context:context,builder:(_)=>DeskForm(cmd,r,m,gymKind:tab));
      if(form==null||!context.mounted)return;
      try{
        if(dayKey(DateTime.now())!=dayKey(now))throw Exception('A new demo day has started. Reopen this screen.');
-       desk.apply(now,cmd,id:r?['id'] as int? ??0,module:m,name:form[0],note:form[1],amount:int.tryParse(form[2])??0,due:form[3],extra:form[4]);
+       desk.apply(DateTime.now(),cmd,id:r?['id'] as int? ??0,module:m,name:form[0],note:form[1],amount:int.tryParse(form[2])??0,due:form[3],extra:form[4]);
+       revision.value++;
        ref.invalidate(deskRecords(scope));
        ref.read(gymChatProvider(s).notifier).clear();
        if(cmd.startsWith('Add ')){search.clear();filter.replace('');}
@@ -43,6 +50,14 @@ class DeskScreen extends HookConsumerWidget {
        details.addAll(['${r["note"]}','Due ${r["due"]}  ·  AED ${r["amount"]}']);
        final i=m.stages.indexOf(r['stage']);
        if(i+1<m.stages.length)actions.add(m.stages[i+1]);
+     }else if(gym&&tab=='expenses'){
+       name='${r["name"]}';sub='AED ${r["amount"]}  ·  ${r["dt"]}';
+       actions.add('Edit expense');
+     }else if(gym&&tab=='sessions'){
+       name='#${r["member_id"]}  ${r["member_name"]}';sub='${r["trainer"]}  ·  ${r["slot"]}  ·  ${r["status"]}';
+     }else if(gym&&tab!='members'){
+       name='${r["name"]}';sub='${r["details"]}  ·  ${r["dt"]}';
+       actions.add('Edit event');
      }else if(gym){
        name='#$id  ${r["name"]}';sub='${r["plan"]}  ·  ${r["inside"]==1?"Inside":"Outside"}  ·  AED ${r["due"]} due';
        details.addAll(['${r["phone"]}  /  ${r["trainer"]}','Valid through ${r["expires"]}']);
@@ -81,27 +96,34 @@ class DeskScreen extends HookConsumerWidget {
          if(r['status']=='Occupied')actions.add('Guest check-out');
        }
      }
-     return card(ExpansionTile(key:ValueKey('${s.name}-$id'),tilePadding:EdgeInsets.zero,childrenPadding:const EdgeInsets.only(bottom:12),shape:const Border(),collapsedShape:const Border(),
+     return card(ExpansionTile(key:ValueKey('${s.name}-$tab-$id'),tilePadding:EdgeInsets.zero,childrenPadding:const EdgeInsets.only(bottom:12),shape:const Border(),collapsedShape:const Border(),
        title:txt(name,bold:true),subtitle:small(sub),children:[col([
          for(final line in details)if(line.isNotEmpty)Padding(padding:const EdgeInsets.only(bottom:5),child:small(line)),
          gap(6),Wrap(spacing:7,runSpacing:8,children:[
-           if(gym)for(final t in [GymTopic.profile,GymTopic.pass,GymTopic.attendance,GymTopic.fees])
+           if(gym&&tab=='members')for(final t in [GymTopic.profile,GymTopic.pass,GymTopic.attendance,GymTopic.fees])
              chip(t==GymTopic.pass?'Pass PDF':t.title,tap:()=>report(GymRequest(t,'${t.title} #$id',member:id,pdf:t==GymTopic.pass,period:t==GymTopic.attendance?'month':'default'))),
            for(final a in actions)chip(a,tap:()=>edit(a,r))
          ])
        ])]),padding:12);
    }
+   final gymAddCmd=tab=='members'?'Add member':tab=='expenses'?'Add expense':['classes','trials','leads'].contains(tab)?'Add event':'';
    return frame([top(m?.title??s.deskTitle),
      small('${s.title}  /  ${dayKey(now)}  ·  Sample records reset daily. Use fictional details only.'),gap(12),
+     if(gym)...[
+       SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+         for(final t in [('members','Members'),('expenses','Expenses'),('classes','Classes'),('trials','Trials'),('leads','Leads'),('sessions','PT')])
+           Padding(padding:const EdgeInsets.only(right:7),child:chip(t.$2,active:tab==t.$1,tap:(){gymTab.value=t.$1;search.clear();filter.replace('');}))
+       ])),gap(12)
+     ],
      if(m==null&&!gym)...[
        txt('Registers',bold:true),gap(7),
        Wrap(spacing:6,runSpacing:7,children:[for(final t in s.registers)chip(t.title,tap:()=>openDesk(s,t))]),gap(14)
      ],
      if(m!=null)...[small(m.stages.join('  →  ')),gap(9),small('Tracking only. Register amounts do not post to the sales ledger.'),gap(12)],
-     field(search,gym?'Member number, name or phone':'Search records',changed:filter.search),
+     field(search,gym&&tab=='members'?'Member number, name or phone':'Search records',changed:filter.search),
      head('${data.length} records',m==null?null:action('Report',()=>report(WorkQuery(s,m,m.title,period:'year',filter:search.text.trim())))),
      if(data.isEmpty)small('No matches. Clear the search or try another name.'),
-   ],rowCount:data.length,rowBuilder:(_,i)=>Padding(padding:const EdgeInsets.only(bottom:8),child:entry(data[i])),bottom:m!=null||gym?button(gym?'Add member':'Add record',()=>edit(gym?'Add member':'Add record'),icon:'Plus'):null);
+   ],rowCount:data.length,rowBuilder:(_,i)=>Padding(padding:const EdgeInsets.only(bottom:8),child:entry(data[i])),bottom:m!=null?button('Add record',()=>edit('Add record'),icon:'Plus'):gym&&gymAddCmd.isNotEmpty?button(gymAddCmd,()=>edit(gymAddCmd),icon:'Plus'):null);
  }
 }
 
@@ -109,24 +131,26 @@ class DeskForm extends HookWidget{
  final String command;
  final Map<String,dynamic>? row;
  final Measure? module;
- const DeskForm(this.command,this.row,this.module,{super.key});
+ final String gymKind;
+ const DeskForm(this.command,this.row,this.module,{super.key,this.gymKind='classes'});
  @override Widget build(BuildContext context){
    final a=command,r=row;
    final profile=a=='Edit profile',member=a=='Add member',ticket=a=='Add record',job=a=='Assign job',guest=a=='Guest check-in';
-   final named=profile||member||ticket||job||guest;
-   final second=profile||member||ticket||job;
-   final numeric=guest||ticket||['Sell units','Restock','Material expense','Update progress','Add workers','Complete job','Close case'].contains(a);
-   final name=useTextEditingController(text:profile?r!['name']:''),note=useTextEditingController(text:profile?r!['phone']:'');
-   final value=useTextEditingController(text:ticket?'0':'');
+   final expense=a=='Add expense'||a=='Edit expense',event=a=='Add event'||a=='Edit event',fees=a=='Collect fees';
+   final named=profile||member||ticket||job||guest||expense||event;
+   final second=profile||member||ticket||job||event;
+   final numeric=guest||ticket||expense||fees||['Sell units','Restock','Material expense','Update progress','Add workers','Complete job','Close case'].contains(a);
+   final name=useTextEditingController(text:profile||expense||event?(r?['name']?.toString()??''):'');
+   final note=useTextEditingController(text:profile?(r?['phone']?.toString()??''):event?(r?['details']?.toString()??''):'');
+   final value=useTextEditingController(text:ticket?'0':fees?'${r?["due"]??0}':expense?(r?['amount']?.toString()??''):'');
    final due=useTextEditingController(text:dayKey(DateTime.now().add(const Duration(days:7))));
-   final extra=useTextEditingController(text:profile?r!['trainer']:'Basic');
+   final extra=useTextEditingController(text:profile?(r?['trainer']?.toString()??'Maya'):event?(r?['kind']?.toString()??gymKind):'Basic');
    final plan=useState(false),error=useState('');
-   final hint=switch(a){'Sell units'||'Restock'=>'Units','Update progress'=>'Completion %','Add workers'=>'Workers at AED 125 each',_=>'Amount in AED'};
+   final hint=switch(a){'Sell units'||'Restock'=>'Units','Update progress'=>'Completion %','Add workers'=>'Workers at AED 125 each','Collect fees'=>'Amount to collect (AED ${r?["due"]??0} due)',_=>'Amount in AED'};
    final summary=switch(a){
-     'Collect fees'=>'Collect AED ${r?["due"]} for all unpaid invoices? Payments use the original invoice date.',
      'Collect balance'=>'Record AED ${r!["revenue"]-r["paid"]} as received?',
      'Renew 30 days'=>'Add 30 days and record AED ${r?["price"]} as paid?',
-     'Check in'||'Check out'=>'$a ${r?["name"]} at the demo time of 20:30?',
+     'Check in'||'Check out'=>'$a ${r?["name"]} at the current time?',
      'Guest check-out'=>'Check out the guest and mark the room for turnover?',
      _=>module!=null?'Move ${r?["subject"]} to $a?':'Confirm $a for ${r?["ref"]}?'
    };
@@ -138,8 +162,8 @@ class DeskForm extends HookWidget{
    }
    return AlertDialog(scrollable:true,title:Text(a),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      if(!named&&!numeric)Text(summary),
-     if(named)...[field(name,ticket?'Subject / site / reference':guest?'Guest name':job?'Client':'Member name'),gap(10)],
-     if(second)...[field(note,ticket?'Notes / owner / quantity':job?'Service':'Demo phone'),gap(10)],
+     if(named)...[field(name,ticket?'Subject / site / reference':guest?'Guest name':job?'Client':expense?'Expense category (e.g. Supplies)':event?'Label (e.g. Yoga)':'Member name'),gap(10)],
+     if(second)...[field(note,ticket?'Notes / owner / quantity':job?'Service':event?'Time or details':'Demo phone'),gap(10)],
      if(profile)field(extra,'Trainer'),
      if(member)tabs('Basic 150','Plus 240',plan.value,()=>plan.value=false,()=>plan.value=true),
      if(numeric)...[small(hint),field(value,hint,type:TextInputType.number)],

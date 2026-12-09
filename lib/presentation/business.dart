@@ -11,6 +11,9 @@ class BusinessHome extends StatelessWidget{
      card(item('',s.title,s==Sector.gym?'3 branches · 1,500 members · 24 months':s.subtitle,(){if(s==Sector.gym){Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>const ClubPage()));}else{go(49,s);}},leading:Container(width:44,height:44,
        decoration:BoxDecoration(color:[sky,mint,peach,lavender,mint,sky,pink][s.index],borderRadius:BorderRadius.circular(14)),
        child:Icon([Icons.inventory_2_outlined,Icons.cleaning_services_outlined,Icons.apartment_rounded,Icons.business_center_outlined,Icons.shopping_basket_outlined,Icons.hotel_outlined,Icons.fitness_center_rounded][s.index],color:ink,size:23))),padding:10),gap(10)
+     if(s==Sector.gym)...[
+       card(item('Layers','Gym Assistant & Desk','Members, expenses, classes, trials, leads and PT · Separate sample records',()=>go(49,Sector.gym),color:mint),padding:10),gap(10)
+     ]
    ],
    small('English / മലയാളം  ·  Select a business, then tap the mic. Use the key icon for Gemini voice.'),
    action('Open Second Brain',()=>go(8))

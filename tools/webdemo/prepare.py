@@ -21,7 +21,7 @@ for x in ['desk','business_store','gym_demo','gym_seed']:
  p='lib/data/'+x+'.dart'
  s=get(p).replace("import 'dart:io';","").replace("import 'package:sqlite3/sqlite3.dart';","import 'webdb.dart';")
  if x=='desk':
-  s=between(s,'String? demoDirectory;','typedef DeskRow',"""Database openSnapshot(Sector s,DateTime day,Database Function() seed){
+  s=between(s,'String? demoDirectory;','typedef DeskRow',"""Database openSnapshot(Sector s,DateTime day,Database Function() seed,{bool persistent=false}){
  final db=takeReady(s,day)??seed();
  try{restoreOperations(s,day,db);return db;}catch(_){db.dispose();rethrow;}
 }

@@ -24,6 +24,7 @@ Future<Attachment> gymPdf(GymReport r)async{
  final purple=PdfColor.fromHex('#6340DA'),ink=PdfColor.fromHex('#221E3D');
  const per=19;
  final pages=r.rows.isEmpty?1:(r.rows.length/per).ceil();
+ final validUntil=r.rows.where((e)=>e.label=='Valid until').firstOrNull?.value??r.date;
  for(int page=0;page<pages;page++){
    if(page%3==0)await Future<void>.delayed(Duration.zero);
    final index=page;
@@ -32,16 +33,20 @@ Future<Attachment> gymPdf(GymReport r)async{
     crossAxisAlignment:pw.CrossAxisAlignment.stretch,children:[
      pw.Text('BILVOK AI    /    ${r.business.toUpperCase()}    /    SAMPLE DATABASE',style:pw.TextStyle(color:purple,fontWeight:pw.FontWeight.bold,fontSize:11)),
      pw.SizedBox(height:12),pw.Text(r.heading,style:pw.TextStyle(color:ink,fontSize:25,fontWeight:pw.FontWeight.bold)),
-     pw.SizedBox(height:6),pw.Text('${r.date}    |    20:30 snapshot    |    ${r.rows.length} rows'),
+     pw.SizedBox(height:6),pw.Text('${r.date}    |    ${r.rows.length} rows'),
      pw.SizedBox(height:14),
      pw.Container(color:ink,padding:const pw.EdgeInsets.all(11),child:pw.Text('${r.caption}    /    ${r.metric}',style:pw.TextStyle(color:PdfColors.white,fontSize:14))),
      if(r.request.topic==GymTopic.pass)...[
        pw.SizedBox(height:22),
-       pw.Center(child:pw.BarcodeWidget(barcode:pw.Barcode.qrCode(),data:'BILVOK-DEMO|${r.metric.split(" ").first}|${r.rows[2].value}',width:140,height:140)),
+       pw.Center(child:pw.BarcodeWidget(barcode:pw.Barcode.qrCode(),data:'BILVOK-DEMO|${r.metric.split(" ").first}|$validUntil',width:140,height:140)),
        pw.SizedBox(height:22)],
      if(chunk.isEmpty)pw.Text('No matching records.'),
      for(final e in chunk.asMap().entries)pw.Container(padding:const pw.EdgeInsets.all(8),color:e.key.isEven?PdfColor.fromHex('#F2F0FC'):PdfColors.white,
-       child:pw.Row(mainAxisAlignment:pw.MainAxisAlignment.spaceBetween,children:[pw.Text(e.value.label,style:const pw.TextStyle(fontSize:10)),pw.Text(e.value.value,style:const pw.TextStyle(fontSize:10))])),
+       child:pw.Row(mainAxisAlignment:pw.MainAxisAlignment.spaceBetween,children:[
+         pw.Expanded(child:pw.Text(e.value.label,style:const pw.TextStyle(fontSize:10))),
+         pw.SizedBox(width:12),
+         pw.Flexible(child:pw.Text(e.value.value,textAlign:pw.TextAlign.right,style:const pw.TextStyle(fontSize:10)))
+       ])),
      pw.Spacer(),pw.Divider(),pw.Text('Fictional records only    /    Local time    /    Page ${index+1} of $pages',style:pw.TextStyle(fontSize:9,color:ink))
     ])));
  }

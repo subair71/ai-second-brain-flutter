@@ -4,14 +4,14 @@ import '../domain/business.dart';
 import '../domain/gym.dart';
 
 String? demoDirectory;
-Database openSnapshot(Sector s,DateTime day,Database Function() seed){
+Database openSnapshot(Sector s,DateTime day,Database Function() seed,{bool persistent=false}){
  final root=demoDirectory;
  if(root==null)return seed();
- final path='$root/bilvok-demo-${s.name}.db';
+ final path='$root/bilvok-${persistent?"live":"demo"}-${s.name}.db';
  if(File(path).existsSync()){
    final old=sqlite3.open(path);
    try{
-     if(old.select('SELECT dt FROM demo_day').single['dt']==dayKey(day)){
+     if(persistent||old.select('SELECT dt FROM demo_day').single['dt']==dayKey(day)){
        old.execute('PRAGMA query_only=ON');return old;
      }
    }on SqliteException catch(_){}
@@ -35,6 +35,20 @@ typedef DeskRow=Map<String,dynamic>;
 mixin Desk {
  Database open(DateTime day);
  Sector get sector;
+ List<DeskRow> listGymItems(DateTime day,String kind,{String search=''}) {
+   final db=open(day);
+   final dt=dayKey(day);
+   if(kind=='expenses'){
+     return db.select('SELECT rowid AS id,dt,category AS name,amount FROM costs WHERE dt=? AND instr(lower(category),lower(?))>0 ORDER BY rowid DESC',[dt,search]).map((r)=>Map<String,dynamic>.from(r)).toList();
+   }
+   if(kind=='sessions'){
+     return db.select('''SELECT p.rowid AS id,p.dt,p.member_id,m.name AS member_name,p.trainer,p.slot,p.status
+       FROM pt_sessions p JOIN members m ON m.id=p.member_id
+       WHERE p.dt=? AND (instr(lower(m.name||' '||p.trainer||' '||p.slot),lower(?))>0 OR CAST(p.member_id AS TEXT)=?)
+       ORDER BY p.slot,p.rowid''',[dt,search,search.replaceAll('#','')]).map((r)=>Map<String,dynamic>.from(r)).toList();
+   }
+   return db.select('SELECT rowid AS id,dt,kind,label AS name,details FROM events WHERE dt=? AND kind=? AND instr(lower(label||" "||details),lower(?))>0 ORDER BY rowid DESC'.replaceAll('"',"'"),[dt,kind,search]).map((r)=>Map<String,dynamic>.from(r)).toList();
+ }
  List<DeskRow> list(DateTime day,{Measure? module,String search=''}) {
    final db=open(day);
    final dt=dayKey(day);
@@ -51,6 +65,7 @@ mixin Desk {
  }
  void apply(DateTime day,String action,{int id=0,Measure? module,String name='',String note='',int amount=0,String due='',String extra='',bool preview=false,Map<String,dynamic> values=const {}}){
    final db=open(day),dt=dayKey(day);
+   final hhmm='${day.hour.toString().padLeft(2,"0")}:${day.minute.toString().padLeft(2,"0")}';
    name=name.trim();note=note.trim();
    void check(bool ok,[String msg='Check the selected record and values.']){if(!ok)throw Exception(msg);}
    check(amount>=0&&amount<=99999999&&name.length<=60&&note.length<=100);
@@ -96,17 +111,34 @@ mixin Desk {
            case 'Check in':
              check(expiry.compareTo(dt)>=0,'Renew the expired plan first.');
              check(active.isEmpty,'Already checked in.');
-             exec("INSERT INTO visits VALUES(?,?,?,NULL,'Desk')",[id,dt,'20:30']);
+             exec("INSERT INTO visits VALUES(?,?,?,NULL,'Desk')",[id,dt,hhmm]);
            case 'Check out':
              check(active.isNotEmpty,'No open check-in.');
-             exec("UPDATE visits SET departed='20:30' WHERE id=? AND dt=? AND departed IS NULL",[id,dt]);
+             exec("UPDATE visits SET departed=? WHERE id=? AND dt=? AND departed IS NULL",[hhmm,id,dt]);
            case 'Collect fees':
-             check(db.select('SELECT 1 FROM bills WHERE id=? AND paid<amount',[id]).isNotEmpty,'No fees due.');
-             exec('UPDATE bills SET paid=amount WHERE id=? AND paid<amount',[id]);
+             final unpaid=db.select('SELECT rowid,amount,paid FROM bills WHERE id=? AND paid<amount ORDER BY dt,rowid',[id]);
+             check(unpaid.isNotEmpty,'No fees due.');
+             if(amount==0){
+               exec('UPDATE bills SET paid=amount WHERE id=? AND paid<amount',[id]);
+             }else{
+               final totalDue=unpaid.fold<int>(0,(sum,r)=>sum+((r['amount'] as int)-(r['paid'] as int)));
+               check(amount<=totalDue,'Payment exceeds due balance of AED $totalDue.');
+               var remaining=amount;
+               for(final b in unpaid){
+                 if(remaining<=0)break;
+                 final owed=(b['amount'] as int)-(b['paid'] as int);
+                 final pay=remaining>=owed?owed:remaining;
+                 exec('UPDATE bills SET paid=paid+? WHERE rowid=?',[pay,b['rowid']]);
+                 remaining-=pay;
+               }
+             }
            case 'Renew 30 days':
+             final days=(values['days'] as int?)??30;
+             check(days>=1&&days<=365,'Use 1 to 365 days.');
+             final fee=amount>0?amount:m['price'] as int;
              final start=expiry.compareTo(dt)<0?dateOnly(day).subtract(const Duration(days:1)):DateTime.parse('${expiry}T00:00:00Z');
-             exec('UPDATE members SET expires=? WHERE id=?',[dayKey(start.add(const Duration(days:30))),id]);
-             exec("INSERT INTO bills VALUES(?,?,?,?, 'Renewal')",[id,dt,m['price'],m['price']]);
+             exec('UPDATE members SET expires=? WHERE id=?',[dayKey(start.add(Duration(days:days))),id]);
+             exec("INSERT INTO bills VALUES(?,?,?,?, 'Renewal')",[id,dt,fee,fee]);
            case 'Change plan':
              check(['Basic','Plus'].contains(extra));
              exec('UPDATE members SET plan=?,price=? WHERE id=?',[extra,extra=='Plus'?240:150,id]);

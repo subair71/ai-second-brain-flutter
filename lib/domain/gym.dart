@@ -108,7 +108,10 @@ GymRequest? localGym(String input,GymRequest? previous){
   has('next week|അടുത്ത ആഴ്ച')?'nextWeek':has('this week|ഈ ആഴ്ച|ഈയാഴ്ച')?'week':
   has('six months|6 months|ആറ് മാസ|ആറുമാസ')?'sixMonths':has('12 months|year|വർഷം')?'year':
   has('this month|ഈ മാസ')?'month':has('yesterday|ഇന്നലെ')?'yesterday':has('today|ഇന്ന')?'today':'default';
- return GymRequest(t,input,member:member,period:period,malayalam:ml,pdf:pdf,chart:graph||period=='compare'||t==GymTopic.growth);
+ final limitMatch=RegExp(r'\btop\s+([0-9]{1,3})\b').firstMatch(s);
+ final limit=limitMatch!=null?int.tryParse(limitMatch.group(1)!)??0:0;
+ final order=has(r'\b(lowest|least|bottom)\b')?'asc':has(r'\b(highest|most|top)\b')?'desc':'';
+ return GymRequest(t,input,member:member,period:period,malayalam:ml,pdf:pdf,chart:graph||period=='compare'||t==GymTopic.growth,limit:limit,order:order);
 }
 typedef GymRow=({String label,String value});
 class GymReport{

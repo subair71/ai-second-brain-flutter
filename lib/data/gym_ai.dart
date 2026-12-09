@@ -10,6 +10,13 @@ class GeminiGym implements GymInterpreter{
  final GeminiSend send;
  GeminiGym(this.key,{this.send=sendGemini});
  @override Future<GymRequest> understand(String text,Attachment? voice,GymRequest? previous)async{
+   if(voice==null&&text.trim().isNotEmpty){
+     final looksLikeWrite=RegExp(r'\b(add|create|register|check\s*in|check\s*out|checkin|checkout|renew|collect|settle|change|edit|update)\b|പുതിയ|ചേർ|മാറ്റ|പുതുക്ക|അടയ്|ചെക്ക്',caseSensitive:false).hasMatch(text);
+     if(!looksLikeWrite){
+       final local=localGym(text,previous);
+       if(local!=null)return local;
+     }
+   }
    final credential=await key();
    if(credential==null||credential.isEmpty){
      if(voice==null){
@@ -53,7 +60,7 @@ Available topics: $choices. Use unknown if a request needs missing data, unsuppo
      if(obj['topic']=='repeat'&&previous!=null)return previous.copy(words,pdf:pdf,ml:ml,chart:chart||previous.chart);
      final topic=GymTopic.values.firstWhere((t)=>t.name==obj['topic']);
      final inferred=localGym(words,previous);
-     final usePrevious=RegExp(r'\b(he|she|his|her|him|their)\b|അയാ|ഇയാ|അവന|അവള|അദ്ദേഹ',caseSensitive:false).hasMatch(words);
+     final usePrevious=RegExp(r'\b(he|she|his|her|their|him)\b|അയാ|ഇയാ|അവന|അവള|അദ്ദേഹ',caseSensitive:false).hasMatch(words);
      final member=get('member').isNotEmpty?get('member'):usePrevious?previous?.member??'':RegExp(r'#|number|നമ്പ|register|member',caseSensitive:false).hasMatch(words)?inferred?.member??'':'';
      if(usePrevious&&member.isEmpty)throw const FormatException();
      return GymRequest(topic,words,pdf:pdf,malayalam:ml,chart:chart,member:member,

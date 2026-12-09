@@ -15,6 +15,7 @@ class GymChat extends HookConsumerWidget{
    final speak=ref.watch(gymVoiceProvider);
    final pending=useState<Review?>(null);
    final notice=useState('');
+   final busy=useState(false);
    final review=pending.value;
    final lastMember=useState<GymRequest?>(null);
    final prior=lastMember.value??history.firstOrNull?.request;
@@ -61,7 +62,6 @@ class GymChat extends HookConsumerWidget{
      }
      try{
        current.confirm(DateTime.now());
-       ref.read(chat.notifier).state=[];
        notice.value='Saved · ${current.title}\n${current.reference}\n${current.details}';
        if(gym&&['Check in','Check out','Renew 30 days','Add member','Collect fees','Change plan','Edit profile'].contains(current.request.action)){
          lastMember.value=GymRequest(GymTopic.profile,'Member',member:current.reference.split(' ').first.substring(1));
@@ -70,35 +70,39 @@ class GymChat extends HookConsumerWidget{
      }catch(e){notice.value='Not saved. ${e.toString().replaceFirst("Exception: ","")}';say(e);}
    }
    Future<void> ask(Attachment? audio)async{
+     if(busy.value)return;
      final words=input.text.trim();
      if(audio==null&&words.isEmpty)throw Exception('Type a question or tap the microphone.');
-     if(pending.value!=null){
-       final original=pending.value;
-       final answer=audio==null?decisionFor(words):await ref.read(voiceDecision).read(audio);
-       if(context.mounted&&identical(pending.value,original))decide(answer);
-       return;
-     }
-     if(audio==null&&!w.flag('chat',true)){
-       final local=gym?localGym(words,history.firstOrNull?.request):localWork(sector,words,history.firstOrNull?.request as WorkQuery?);
-       if(local==null)throw Exception('Choose a report or enable AI answers in preferences.');
-       showReport(local);return;
-     }
-     final request=await ref.read(sectorAI(sector)).understand(words,audio,prior);
-     if(!context.mounted||ModalRoute.of(context)?.isCurrent!=true)return;
-     if(request is VoiceChange){
-       try{
-         final proposal=ref.read(changeService(sector)).prepare(request,DateTime.now());
-         input.clear();FocusScope.of(context).unfocus();
-         notice.value='';pending.value=proposal;
-         final prompt=request.malayalam?'സ്ഥിരീകരിക്കുക അല്ലെങ്കിൽ റദ്ദാക്കുക എന്ന് പറയൂ.':'Say confirm or cancel.';
-         if(audio!=null)await announce('${proposal.title}. ${proposal.reference}. ${proposal.details}. $prompt',request.malayalam);
-       }catch(e){
-         notice.value='Not saved · ${e.toString().replaceFirst("Exception: ","")}';
-         if(audio!=null)unawaited(announce(notice.value,request.malayalam));
+     busy.value=true;
+     try{
+       if(pending.value!=null){
+         final original=pending.value;
+         final answer=audio==null?decisionFor(words):await ref.read(voiceDecision).read(audio);
+         if(context.mounted&&identical(pending.value,original))decide(answer);
+         return;
        }
-       return;
-     }
-     notice.value='';showReport(request,voice:audio!=null);
+       if(audio==null&&!w.flag('chat',true)){
+         final local=gym?localGym(words,history.firstOrNull?.request):localWork(sector,words,history.firstOrNull?.request as WorkQuery?);
+         if(local==null)throw Exception('Choose a report or enable AI answers in preferences.');
+         showReport(local);return;
+       }
+       final request=await ref.read(sectorAI(sector)).understand(words,audio,prior);
+       if(!context.mounted||ModalRoute.of(context)?.isCurrent!=true)return;
+       if(request is VoiceChange){
+         try{
+           final proposal=ref.read(changeService(sector)).prepare(request,DateTime.now());
+           input.clear();FocusScope.of(context).unfocus();
+           notice.value='';pending.value=proposal;
+           final prompt=request.malayalam?'സ്ഥിരീകരിക്കുക അല്ലെങ്കിൽ റദ്ദാക്കുക എന്ന് പറയൂ.':'Say confirm or cancel.';
+           if(audio!=null)await announce('${proposal.title}. ${proposal.reference}. ${proposal.details}. $prompt',request.malayalam);
+         }catch(e){
+           notice.value='Not saved · ${e.toString().replaceFirst("Exception: ","")}';
+           if(audio!=null)unawaited(announce(notice.value,request.malayalam));
+         }
+         return;
+       }
+       notice.value='';showReport(request,voice:audio!=null);
+     }finally{if(context.mounted)busy.value=false;}
    }
    Future<void> stop()async{
      timer.value?.cancel();
@@ -141,11 +145,12 @@ class GymChat extends HookConsumerWidget{
        if(notice.value.isNotEmpty)...[gap(8),txt(notice.value,color:red)]
      ]else...[
      top(sector==Sector.consultancy?'Consultancy AI':'${sector.title} Assistant',right:circle('KeyRound',()=>showDialog<void>(context:context,builder:(_)=>const GeminiDialog()))),
+     if(busy.value)...[ClipRRect(borderRadius:BorderRadius.circular(4),child:const LinearProgressIndicator(color:purple,backgroundColor:lavender)),gap(10)],
      if(notice.value.isNotEmpty)...[card(txt(notice.value,bold:true),color:notice.value.startsWith('Saved')?mint:peach),gap(10)],
      banner([txt(sector.company.toUpperCase(),size:11,spacing:1.5,bold:true,color:white),gap(10),
        txt(sector.headline,size:24,color:white,bold:true),gap(8),
        txt(gym?'12 months  /  10 trainers':'12 months  /  AED',size:14,color:white)],size:144),
-     gap(10),card(item('Layers',sector.deskTitle,gym?'Profiles, passes, visits & payments':'Manage today’s records and registers',()=>openDesk(sector),color:mint),padding:10),
+     gap(10),card(item('Layers',sector.deskTitle,gym?'Profiles, passes, visits, expenses & events':'Manage today’s records and registers',()=>openDesk(sector),color:mint),padding:10),
      gap(12),small('Demo only · Audio and queries go to Gemini on stop or after 30s. Use fictional data. Changes reset daily.'),
      Row(children:[Expanded(child:txt('Speak answers',bold:true)),Switch(value:speak,onChanged:(v)=>ref.read(gymVoiceProvider.notifier).state=v)]),
      press(card(col([txt('Try a voice command',color:purple,bold:true),gap(3),txt(sector.example),gap(3),small('Tap to try · Review before saving')]),padding:12),()=>input.text=sector.example),
@@ -167,9 +172,9 @@ class GymChat extends HookConsumerWidget{
      txt('Listening  ·  ${seconds.value} / 30 s',center:true,bold:true,color:purple),gap(8),
      button('Stop & send',mic,icon:'Mic'),action('Discard recording',cancel)
    ]):col([
-     button(review==null?'Tap to speak':'Speak confirmation',mic,icon:'Mic'),gap(8),
+     button(review==null?'Tap to speak':'Speak confirmation',busy.value?null:mic,icon:'Mic'),gap(8),
      if(review!=null)Row(children:[Expanded(child:action('Cancel',()=>decide(Decision.cancel),color:red)),Expanded(child:button('Confirm',()=>decide(Decision.confirm),light:true))])else
-     Row(children:[Expanded(child:field(input,'Ask or give a command')),wide(8),circle('ArrowUp',()=>run(ref,()=>ask(null)))])
+     Row(children:[Expanded(child:field(input,'Ask or give a command')),wide(8),circle('ArrowUp',()=>busy.value?null:run(ref,()=>ask(null)))])
    ]));
  }
 }
@@ -184,6 +189,7 @@ class GymDetails extends HookConsumerWidget{
    final saved=useState(false);
    final visible=useState(25);
    final high=r.bars.fold<int>(1,(a,b)=>math.max(a,b.abs()));
+   final useBarChart=r.bars.isNotEmpty&&r.bars.length<=12&&r.bars.every((b)=>b>=0);
    void export()=>run(ref,()async{
      final device=ref.read(deviceProvider);
      final file=await ref.read(gymPdfProvider)(r);
@@ -203,10 +209,16 @@ class GymDetails extends HookConsumerWidget{
      return (){unawaited(speaker.stop());};
    },[]);
    return frame([top('${r.business} report',right:IconButton(tooltip:'Read aloud',onPressed:read,icon:const Icon(Icons.volume_up_rounded))),
-     small('DEMO  ·  ${r.date}  ·  20:30'),gap(14),title(r.heading),gap(12),
+     small('DEMO  ·  ${r.date}'),gap(14),title(r.heading),gap(12),
      card(col([txt(r.metric,size:r.metric.length>14?21:29,bold:true,color:purple),small(r.caption)]),color:lavender),
      gap(14),small(r.request.words),gap(8),txt(r.reply,bold:true),
-     if(r.bars.isNotEmpty)...[head('Breakdown'),card(col([
+     if(r.bars.isNotEmpty)...[head('Breakdown'),card(useBarChart?SizedBox(height:150,child:Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
+       for(var i=0;i<r.bars.length;i++)Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:4),child:Column(mainAxisAlignment:MainAxisAlignment.end,children:[
+         txt('${r.bars[i]}',size:11,bold:true,color:purple,lines:1),gap(4),
+         Container(height:math.max(8,90*(r.bars[i]/high)),decoration:BoxDecoration(color:purple,borderRadius:BorderRadius.circular(6))),
+         gap(6),txt(r.rows[i].label.length>7?r.rows[i].label.substring(r.rows[i].label.length-5):r.rows[i].label,size:10,color:muted,lines:1,center:true)
+       ])))
+     ])):col([
        for(var i=0;i<math.min(12,r.bars.length);i++)...[
          between(txt(r.rows[i].label,size:12,bold:true),txt(r.rows[i].value,size:12,color:purple)),gap(4),
          ClipRRect(borderRadius:BorderRadius.circular(6),child:LinearProgressIndicator(value:r.bars[i].abs()/high,color:r.bars[i]<0?red:purple,backgroundColor:lavender,minHeight:8)),gap(10)

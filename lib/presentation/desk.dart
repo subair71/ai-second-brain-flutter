@@ -17,7 +17,7 @@ class DeskScreen extends HookConsumerWidget {
    final activeTab=(dayKey(now),tab,query);
    final revision=useState(0);
    final register=useMemoized(()=>s==Sector.gym&&tab!='members'?desk.listGymItems(now,tab,search:query):null,[s,activeTab,revision.value]);
-   final data=register??ref.watch(filteredRecords(scope));
+   final data=register??ref.watch<List<Map<String,dynamic>>>(filteredRecords(scope));
    final filter=ref.watch(deskFilter(scope).notifier);
    final gym=s==Sector.gym;
    void report(GymRequest q){

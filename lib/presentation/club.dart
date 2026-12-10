@@ -59,7 +59,7 @@ class ClubShell extends HookConsumerWidget{
   final nav=localeNav[lang.value]!;
 
   final dk=nightMode.value;
-  final bg=dk?const Color(0xff101322):const Color(0xfff4f5fb),fg=dk?white:ink,surface=dk?const Color(0xff20243b):white,accentColor=dk?Color.lerp(brand,white,.6)!:brand;
+  final bg=dk?const Color(0xff191816):const Color(0xfffaf8f3),fg=dk?white:ink,surface=dk?const Color(0xff302d27):white,accentColor=dk?Color.lerp(brand,white,.6)!:brand;
   Widget text(String v,{double size=14,bool bold=false,Color? color})=>Text(v,style:TextStyle(fontFamily:'BrainSans',fontSize:size,fontWeight:bold?FontWeight.w600:FontWeight.w400,color:color??fg));
   Widget panel(Widget w)=>Material(color:surface,borderRadius:BorderRadius.circular(22),clipBehavior:Clip.antiAlias,child:Padding(padding:const EdgeInsets.all(16),child:w));
   Widget heading(String v)=>Padding(padding:const EdgeInsets.only(top:20,bottom:10),child:text(v,size:18,bold:true));
@@ -524,7 +524,9 @@ class ClubShell extends HookConsumerWidget{
   Widget short(String op)=>ListTile(contentPadding:EdgeInsets.zero,title:text(op,bold:true),trailing:Icon(Icons.arrow_forward_ios_rounded,size:14,color:fg),onTap:()=>launch(op));
   final tiles=<Widget>[
     if(tab.value==0)...[
-      Container(padding:const EdgeInsets.all(21),decoration:BoxDecoration(borderRadius:BorderRadius.circular(25),gradient:LinearGradient(colors:[Color.lerp(brand,Colors.black,.70)!,Color.lerp(brand,Colors.black,.26)!])),child:col([
+      Text('Dashboard',style:editorial(30,color:fg)),gap(12),
+      if(ref.watch(connectionProvider)?.remote==true)actionRow('Member operations',()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>MemberAdmin(ref.read(connectionProvider)!))),sub:'Scan passes, reply to members and review receipts',iconData:Icons.qr_code_scanner),
+      Container(padding:const EdgeInsets.all(21),decoration:BoxDecoration(borderRadius:BorderRadius.circular(25),gradient:LinearGradient(colors:[charcoal,const Color(0xff51483a)])),child:col([
        txt(db.demo?'PULSE FITNESS   /   SAMPLE GYM':db.gymName.toUpperCase(),size:11,color:white,spacing:1.6,bold:true),gap(14),
        txt('${selected.length} members',size:30,bold:true,color:white),gap(6),
        txt('$inside inside now  ·  $renew expiring in 7 days',color:white),gap(16),
@@ -596,7 +598,7 @@ class ClubShell extends HookConsumerWidget{
     ],
     if(db.demo&&tab.value!=1)...[gap(20),text('Demo · 24 calendar months · Changes reset daily. QR, RFID and biometric labels simulate attendance. WhatsApp and online payments are drafts only.',size:12),gap(18)]
   ];
-  final theme=ThemeData(useMaterial3:true,fontFamily:'BrainSans',brightness:dk?Brightness.dark:Brightness.light,colorSchemeSeed:brand);
+  final theme=ThemeData(useMaterial3:true,fontFamily:'BrainSans',brightness:dk?Brightness.dark:Brightness.light,colorSchemeSeed:db.demo?gold:brand);
   return Theme(data:theme,child:Directionality(textDirection:lang.value=='العربية'?ui.TextDirection.rtl:ui.TextDirection.ltr,child:Scaffold(backgroundColor:bg,
    appBar:AppBar(backgroundColor:bg,foregroundColor:fg,title:DropdownButtonHideUnderline(child:DropdownButton<int>(value:b,items:[for(int i=0;i<branches.length;i++)if(r=='Owner'||i==b)DropdownMenuItem(value:i,child:text(branches[i],bold:true,size:17))],onChanged:locked||r!='Owner'?null:(v){clear();branch.value=v!;})),actions:[if(ref.watch(connectionProvider)?.remote==true)IconButton(tooltip:'Refresh gym',onPressed:locked?null:()=>ref.invalidate(clubProvider),icon:const Icon(Icons.refresh)),IconButton(tooltip:'Gemini key',onPressed:locked?null:()=>showDialog<void>(context:context,builder:(_)=>const GeminiDialog()),icon:const Icon(Icons.key_rounded))]),
    body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:690),child:Column(children:[

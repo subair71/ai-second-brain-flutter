@@ -11,7 +11,7 @@ assert not list((root/'assets').rglob('*.html'))
 entry=(root/'lib/main.dart').read_text()
 assert "presentation/gym_app.dart" in entry and 'GymApp()' in entry
 product=(root/'lib/presentation/gym_app.dart').read_text()
-assert "part 'club.dart'" in product and "home:const GymEntry()" in product
+assert "part 'club.dart'" in product and "home:const MemberStart()" in product
 assert all(name not in product for name in ["part 'business.dart'", "part 'entry.dart'", "part 'memories.dart'"])
 for p,s in sources.items():
  if p.parent.name=='domain':assert 'package:' not in s

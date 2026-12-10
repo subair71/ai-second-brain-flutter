@@ -37,9 +37,9 @@ class VoiceSessionView extends StatelessWidget {
   final VoidCallback onConfirm, onCancelReview;
   final VoidCallback? onReport;
 
-  static const _background = Color(0xff101322);
+  static const _background = Color(0xff191816);
   static const _foreground = Color(0xfff6f5ff);
-  static const _secondary = Color(0xffc0c4db);
+  static const _secondary = Color(0xffd6cbb9);
 
   String get _status => switch (phase) {
     VoicePhase.ready => review == null ? 'Your turn' : 'Review change',
@@ -51,10 +51,10 @@ class VoiceSessionView extends StatelessWidget {
   };
 
   Color get _accent => switch (phase) {
-    VoicePhase.listening => const Color(0xff8be5d0),
-    VoicePhase.speaking => const Color(0xffb1b4ff),
+    VoicePhase.listening => const Color(0xffdfc28c),
+    VoicePhase.speaking => const Color(0xffe4cfaa),
     VoicePhase.failed => const Color(0xffffbdad),
-    _ => const Color(0xffbfd1ff),
+    _ => const Color(0xffd8ba81),
   };
 
   Widget _header() => Row(
@@ -151,7 +151,7 @@ class VoiceSessionView extends StatelessWidget {
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: outgoing ? const Color(0xff252a41) : const Color(0xff1b2332),
+        color: outgoing ? const Color(0xff38332c) : const Color(0xff2d2923),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
@@ -325,7 +325,7 @@ class VoiceSessionView extends StatelessWidget {
             gradient: RadialGradient(
               center: Alignment(0, -0.38),
               radius: 1.08,
-              colors: [Color(0xff242a45), _background],
+              colors: [Color(0xff463d30), _background],
             ),
           ),
           child: SafeArea(

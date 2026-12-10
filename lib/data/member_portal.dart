@@ -1,0 +1,332 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as sb;
+
+typedef MemberJson = Map<String, dynamic>;
+String fitnessDay([DateTime? time]) => (time ?? DateTime.now())
+    .toUtc()
+    .add(const Duration(hours: 5, minutes: 30))
+    .toIso8601String()
+    .substring(0, 10);
+String requestId() => List.generate(
+  16,
+  (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
+).join();
+const gymServer = String.fromEnvironment('GYM_SERVER');
+const gymCode = String.fromEnvironment('GYM_CODE');
+const identityUrl = String.fromEnvironment('SUPABASE_URL');
+const identityKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+bool get liveGymConfigured =>
+    gymServer.startsWith('https://') &&
+    gymCode.isNotEmpty &&
+    identityUrl.startsWith('https://') &&
+    identityKey.isNotEmpty;
+Future<void>? _identityReady;
+Future<void> initGymIdentity() => _identityReady ??= sb.Supabase.initialize(
+  url: identityUrl,
+  anonKey: identityKey,
+).then<void>((_) {});
+
+class MemberPortal extends ChangeNotifier {
+  final bool sample;
+  MemberPortal(this.sample);
+  MemberJson data = {}, catalog = {}, brand = {};
+  List leaderboard = [];
+  int crowd = 0, revision = 0;
+  bool busy = false;
+  String _token = '';
+  static const slot = 'ironpulse-preview-member-v1';
+  String get today => fitnessDay();
+  List<MemberJson> records(String k) =>
+      (data[k] as List? ?? []).cast<MemberJson>();
+  List<MemberJson> items(String k) =>
+      (catalog[k] as List? ?? []).cast<MemberJson>();
+  Future<MemberJson> _api(
+    String route, {
+    MemberJson? body,
+    String? token,
+  }) async {
+    final uri = Uri.parse(gymServer).resolve(route);
+    if (uri.scheme != 'https')
+      throw const FormatException('Configure an HTTPS gym server.');
+    final headers = {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ${token ?? _token}',
+    };
+    final value =
+        await (body == null
+                ? http.get(uri, headers: headers)
+                : http.post(uri, headers: headers, body: jsonEncode(body)))
+            .timeout(const Duration(seconds: 25));
+    MemberJson doc;
+    try {
+      doc = jsonDecode(utf8.decode(value.bodyBytes));
+    } catch (_) {
+      throw const FormatException('Gym service unavailable.');
+    }
+    if (value.statusCode >= 400) {
+      if (value.statusCode == 409 && route == '/v2/action') await refresh();
+      throw FormatException(doc['error'] ?? 'Gym request failed.');
+    }
+    return doc;
+  }
+
+  void _load(MemberJson x) {
+    data = x['state'];
+    catalog = x['catalog'];
+    brand = x['brand'];
+    crowd = x['crowd'];
+    revision = x['revision'];
+    leaderboard = x['leaderboard'];
+    notifyListeners();
+  }
+
+  Future<void> open() async {
+    if (!sample) {
+      await initGymIdentity();
+      final auth = sb.Supabase.instance.client.auth.currentSession;
+      if (auth == null) throw const FormatException('Sign in to your gym.');
+      final x = await _api(
+        '/v2/session',
+        token: auth.accessToken,
+        body: {'gym': gymCode},
+      );
+      _token = x['token'];
+      _load(x);
+      return;
+    }
+    brand = {'name': 'IronPulse', 'id': 'sample'};
+    catalog = jsonDecode(
+      await rootBundle.loadString('assets/member_catalog.json'),
+    );
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getString(slot);
+    if (stored != null) {
+      data = jsonDecode(stored);
+    } else {
+      final now = DateTime.now();
+      String past(int n) => fitnessDay(now.subtract(Duration(days: n)));
+      data = {
+        'name': 'Subair K M',
+        'id': 'IP-20431',
+        'goal': 'Lose weight',
+        'height': 172,
+        'weight': 74.6,
+        'plan': 'Gold',
+        'expires': fitnessDay(now.add(const Duration(days: 42))),
+        'pt': 2,
+        'points': 1420,
+        'challenge': true,
+        'settings': {},
+        'bookings': {},
+        'water': {today: 1750},
+        'meals': [
+          for (final m in items('meals').take(2)) {...m, 'day': today},
+        ],
+        'metrics': [
+          for (final e in [
+            (30, 78.0),
+            (21, 77.2),
+            (14, 76.0),
+            (7, 75.4),
+            (0, 74.6),
+          ])
+            {'day': past(e.$1), 'weight': e.$2, 'waist': 87, 'bodyFat': 21.4},
+        ],
+        'attendance': [
+          for (final n in [14, 12, 10, 8, 6, 5, 4, 3, 2, 1])
+            {
+              'day': past(n),
+              'at': '${past(n)}T00:42:00Z',
+              'out': '${past(n)}T01:50:00Z',
+            },
+        ],
+        'steps': 6812,
+        'sets': [],
+        'photos': [],
+        'messages': [
+          {
+            'from': 'Coach',
+            'text':
+                'Great job on leg day yesterday! How are the knees feeling?',
+          },
+        ],
+        'tickets': [],
+        'notifications': [
+          {'title': 'Your weekly plan is ready', 'read': false},
+          {'title': 'Your next class starts tomorrow', 'read': false},
+        ],
+        'invoices': [
+          {
+            'id': 'IP-1001',
+            'name': 'Gold · Quarterly',
+            'day': past(48),
+            'amount': 7646,
+          },
+        ],
+        'cart': {},
+      };
+      await prefs.setString(slot, jsonEncode(data));
+    }
+    crowd = 38;
+    leaderboard = [
+      {'name': 'Rahul M', 'points': 2340},
+      {'name': 'Fathima K', 'points': 2180},
+      {'name': 'Vishnu P', 'points': 1950},
+      {'name': data['name'], 'points': data['points']},
+    ];
+    notifyListeners();
+  }
+
+  Future<void> refresh() async {
+    if (!sample) _load(await _api('/v2/member'));
+  }
+
+  Future<void> change(String op, [MemberJson args = const {}]) async {
+    if (busy)
+      throw const FormatException('Please wait for the current change.');
+    busy = true;
+    notifyListeners();
+    try {
+      if (!sample) {
+        _load(
+          await _api(
+            '/v2/action',
+            body: {
+              ...args,
+              'op': op,
+              'revision': revision,
+              'requestId': requestId(),
+            },
+          ),
+        );
+        return;
+      }
+      final d = jsonDecode(jsonEncode(data)) as MemberJson;
+      switch (op) {
+        case 'profile':
+          d.addAll(args);
+        case 'measure':
+          d['metrics'].add({...args, 'day': today});
+        case 'photo':
+          if (d['photos'].length >= 12)
+            throw const FormatException('Up to 12 photos.');
+          d['photos'].add({...args, 'day': today});
+        case 'water':
+          d['water'][today] = min(
+            10000,
+            ((d['water'][today] ?? 0) as int) + 250,
+          );
+        case 'meal':
+          if (!(d['meals'] as List).any(
+            (m) => m['day'] == today && m['name'] == args['name'],
+          ))
+            d['meals'].add({
+              ...items('meals').firstWhere((m) => m['name'] == args['name']),
+              'day': today,
+            });
+        case 'set':
+          d['sets'].add({...args, 'day': today});
+        case 'settings':
+          d['settings'][args['field']] = args['value'];
+        case 'chat':
+        case 'ticket':
+          d[op == 'chat' ? 'messages' : 'tickets'].add({
+            'from': 'You',
+            'text': args['text'],
+            'at': DateTime.now().toIso8601String(),
+          });
+        case 'challenge':
+          d['challenge'] = true;
+        case 'read':
+          for (final v in d['notifications']) {
+            v['read'] = true;
+          }
+        case 'sampleCheckin':
+          d['attendance'].add({
+            'day': today,
+            'at': DateTime.now().toUtc().toIso8601String(),
+          });
+        case 'guest':
+          if (d['plan'] != 'Platinum')
+            throw const FormatException('Included with Platinum.');
+          d['guest'] = {
+            'code': 'DEMO-${requestId().substring(0, 6)}',
+            'day': today,
+          };
+        case 'freeze':
+          d['frozen'] = d['frozen'] == true ? false : true;
+        case 'book':
+        case 'cancel':
+          final pt = args['kind'] == 'pt';
+          final cl = items('classes')
+              .firstWhere((m) => m['id'] == args['item']);
+          final slot = [
+            pt ? 'pt' : 'class',
+            pt ? cl['coach'] : cl['id'],
+            args['day'],
+            pt ? args['time'] : cl['time'],
+          ].join('|');
+          if (op == 'cancel') {
+            if (d['bookings'].remove(slot) == 'Booked' && pt) d['pt']++;
+          } else {
+            if (d['frozen'] == true)
+              throw const FormatException('Unfreeze membership to book.');
+            if (d['bookings'][slot] != null)
+              throw const FormatException('Already reserved.');
+            if (pt && (d['pt'] as int) <= 0)
+              throw const FormatException('No PT credits left.');
+            d['bookings'][slot] = !pt && cl['id'] == 'hiit'
+                ? 'Waitlist'
+                : 'Booked';
+            if (pt) d['pt']--;
+          }
+        case 'samplePurchase':
+          d['invoices'].insert(0, {
+            'id': 'DEMO-${requestId().substring(0, 6)}',
+            'day': today,
+            'name': args['item'],
+            'amount': args['amount'],
+          });
+          if (args['kind'] == 'plan') {
+            d['plan'] = args['item'];
+            d['expires'] = fitnessDay(
+              DateTime.now().add(Duration(days: 30 * (args['months'] as int))),
+            );
+            d['frozen'] = false;
+            d['pt'] = args['item'] == 'Gold'
+                ? 2
+                : args['item'] == 'Platinum'
+                ? 12
+                : 0;
+          }
+        default:
+          throw const FormatException('Unsupported action.');
+      }
+      final prefs = await SharedPreferences.getInstance();
+      if (!await prefs.setString(slot, jsonEncode(d)))
+        throw const FormatException('Could not save changes.');
+      data = d;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<String> pass() async => sample
+      ? 'DEMO-${data['id']}-${DateTime.now().millisecondsSinceEpoch ~/ 30000}'
+      : (await _api('/v2/pass', body: {}))['code'];
+  Future<String> checkout(MemberJson order) async =>
+      (await _api('/v2/checkout', body: order))['url'];
+  Future<void> logout() async {
+    if (!sample) {
+      await _api('/v2/logout', body: {});
+      await sb.Supabase.instance.client.auth.signOut();
+    }
+  }
+}

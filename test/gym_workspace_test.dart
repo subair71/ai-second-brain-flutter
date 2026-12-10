@@ -14,6 +14,8 @@ void main(){
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const ProviderScope(child:GymApp()));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds:1));await tester.pumpAndSettle();
+    await tester.tap(find.text('Owner workspace'));await tester.pumpAndSettle();
     expect(find.text('Connect to a shared gym'),findsOneWidget);
     await tester.tap(find.text('Gym on this device'));
     await tester.pumpAndSettle();
@@ -25,6 +27,8 @@ void main(){
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(const ProviderScope(child:GymApp()));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds:1));await tester.pumpAndSettle();
+    await tester.tap(find.text('Owner workspace'));await tester.pumpAndSettle();
     expect(find.text('ATLAS FITNESS'),findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });

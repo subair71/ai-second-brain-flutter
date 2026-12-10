@@ -18,6 +18,13 @@ if 'android.permission.RECORD_AUDIO' not in manifest.read_text():
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
     <application android:allowBackup="false"''')
  manifest.write_text(manifest.read_text().replace('android:label="second_brain"','android:label="Bilvok Gym"'))
+if 'com.bilvok.gym' not in manifest.read_text():
+ replace(manifest,'</activity>','''<intent-filter>
+          <action android:name="android.intent.action.VIEW"/>
+          <category android:name="android.intent.category.DEFAULT"/>
+          <category android:name="android.intent.category.BROWSABLE"/>
+          <data android:scheme="com.bilvok.gym" android:host="login-callback"/>
+        </intent-filter></activity>''')
 activity=next(main.rglob('MainActivity.kt'))
 activity.write_text(activity.read_text().replace('FlutterActivity','FlutterFragmentActivity'))
 for style in (main/'res').rglob('styles.xml'):
@@ -29,6 +36,8 @@ if gradle.exists() and 'androidx.appcompat:appcompat' not in gradle.read_text():
 info=root/'ios/Runner/Info.plist'
 data=plistlib.loads(info.read_bytes())
 data.update(CFBundleDisplayName='Bilvok Gym',NSMicrophoneUsageDescription='Speak with your gym assistant.',NSFaceIDUsageDescription='Unlock your gym workspace.',NSPhotoLibraryUsageDescription='Select a gym member photo.')
+data['NSCameraUsageDescription']='Scan a member pass at your gym entrance.'
+data['CFBundleURLTypes']=[{'CFBundleURLSchemes':['com.bilvok.gym']}]
 info.write_bytes(plistlib.dumps(data))
 if 'ScheduledNotificationReceiver' not in manifest.read_text():
  replace(manifest,'<application','<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application')

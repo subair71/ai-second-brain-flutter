@@ -1,0 +1,148 @@
+import http from 'node:http';
+import {DatabaseSync} from 'node:sqlite';
+import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+
+const template=JSON.parse(readFileSync(new URL('../assets/member_catalog.json',import.meta.url)));
+const digest=s=>createHash('sha256').update(s).digest('hex');
+const key=()=>randomBytes(24).toString('hex');
+const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
+const string=(v,max=120)=>{if(typeof v!=='string'||!v.trim()||v.length>max)fail(400,'Check the text field.');return v.trim();};
+const day=(t=Date.now())=>new Date(t+19800000).toISOString().slice(0,10);
+const numeric=(v,lo,hi)=>{if(typeof v!=='number'||!Number.isFinite(v)||v<lo||v>hi)fail(400,'Check the number.');return v;};
+const equals=(a,b)=>typeof a==='string'&&typeof b==='string'&&timingSafeEqual(Buffer.from(digest(a)),Buffer.from(digest(b)));
+const json=JSON.stringify;
+export function service(db,env=process.env,call=fetch){
+ db.exec(`PRAGMA journal_mode=WAL;PRAGMA busy_timeout=5000;
+ CREATE TABLE IF NOT EXISTS gyms(id TEXT PRIMARY KEY,credential TEXT UNIQUE NOT NULL,brand TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS members_v2(gym TEXT,uid TEXT,doc TEXT NOT NULL,version INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(gym,uid));
+ CREATE TABLE IF NOT EXISTS sessions_v2(hash TEXT PRIMARY KEY,gym TEXT,uid TEXT,expires INTEGER);
+ CREATE TABLE IF NOT EXISTS orders_v2(id TEXT PRIMARY KEY,gym TEXT,uid TEXT,cents INTEGER,detail TEXT,status TEXT);
+ CREATE TABLE IF NOT EXISTS ops_v2(gym TEXT,uid TEXT,id TEXT,PRIMARY KEY(gym,uid,id));
+ CREATE TABLE IF NOT EXISTS passes_v2(hash TEXT PRIMARY KEY,gym TEXT,uid TEXT,expires INTEGER);
+ CREATE TABLE IF NOT EXISTS catalog_v2(gym TEXT PRIMARY KEY,doc TEXT);
+ CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions_v2(expires);
+ CREATE INDEX IF NOT EXISTS orders_member ON orders_v2(gym,uid);
+ `);
+ const one=(s,...p)=>db.prepare(s).get(...p),all=(s,...p)=>db.prepare(s).all(...p),run=(s,...p)=>db.prepare(s).run(...p);
+ const transact=f=>{db.exec('BEGIN IMMEDIATE');try{const v=f();db.exec('COMMIT');return v;}catch(e){db.exec('ROLLBACK');throw e;}};
+ const catalog=g=>JSON.parse(one('SELECT doc FROM catalog_v2 WHERE gym=?',g)?.doc??json({...template,classes:[],products:[],plans:[]}));
+ const rows=g=>all('SELECT uid,doc FROM members_v2 WHERE gym=?',g).map(r=>({...r,doc:JSON.parse(r.doc)}));
+ const get=(g,u)=>{const r=one('SELECT * FROM members_v2 WHERE gym=? AND uid=?',g,u);if(!r)fail(404,'Member unavailable.');return {...r,doc:JSON.parse(r.doc)};};
+ const save=(g,u,d)=>run('UPDATE members_v2 SET doc=?,version=version+1 WHERE gym=? AND uid=?',json(d),g,u);
+ function onboard(g,u){const id=key().slice(0,12);run('INSERT OR IGNORE INTO members_v2(gym,uid,doc) VALUES(?,?,?)',g,u,json({id,name:'Member',goal:'Stay fit',bookings:{},invoices:[],attendance:[],settings:{},messages:[],tickets:[],metrics:[],sets:[],meals:[],water:{},points:0,cart:{},notifications:[],photos:[],plan:'',expires:'',pt:0}));}
+ const occupancy=(g,id)=>rows(g).filter(r=>r.doc.bookings[id]==='Booked').length;
+ const snapshot=(g,u)=>{const r=get(g,u), peers=rows(g);return {state:r.doc,revision:r.version,brand:JSON.parse(one('SELECT brand FROM gyms WHERE id=?',g).brand),catalog:catalog(g),crowd:peers.filter(p=>p.doc.attendance.some(a=>a.day===day()&&!a.out)).length,
+ leaderboard:peers.filter(p=>p.doc.challenge).map(p=>({name:p.doc.name,points:p.doc.points})).sort((a,b)=>b.points-a.points).slice(0,10)};};
+ function price(g,b){const c=catalog(g);
+  if(b.kind==='plan'){const plan=c.plans.find(p=>p.name===b.item);if(!plan||![1,3,12].includes(b.months))fail(400,'Invalid plan.');
+   const promo=b.coupon||'';if(promo&&promo!=='NEWYEAR10')fail(400,'Unknown coupon.');
+   return Math.round(Math.round(plan.price*b.months/3)*(promo?0.9:1)*1.18);}
+  if(b.kind==='store'){const lines=Object.entries(b.cart||{});if(!lines.length||lines.length>50)fail(400,'Check your cart.');
+   return lines.reduce((sum,[name,count])=>{const p=c.products.find(v=>v.name===name);
+    if(!p||!Number.isInteger(count)||count<1||count>20)fail(400,'Invalid item.');return sum+p.price*count;},0);}
+  fail(400,'Invalid checkout.');
+ }
+ function action(g,u,b){const {op}=b;const {doc:d}=get(g,u),c=catalog(g),today=day();
+  switch(op){
+   case 'profile':d.name=string(b.name,60);d.goal=string(b.goal,60);if(b.height)d.height=numeric(b.height,50,260);if(b.weight)d.weight=numeric(b.weight,10,500);break;
+   case 'water':d.water[today]=Math.min(10000,(d.water[today]||0)+250);break;
+   case 'meal':{const m=c.meals.find(v=>v.name===b.name);if(!m)fail(400,'Unknown meal.');if(!d.meals.some(v=>v.day===today&&v.name===m.name))d.meals.push({...m,day:today});break;}
+   case 'measure':{const v={day:today,weight:numeric(b.weight,10,500)};for(const k of ['waist','chest','hips','arms','thighs','neck','bodyFat'])if(b[k]!=null)v[k]=numeric(b[k],1,350);d.metrics.push(v);break;}
+   case 'set':if(!c.exercises.some(x=>x.name===b.name))fail(400,'Unknown exercise.');d.sets.push({day:today,name:b.name,kg:numeric(b.kg,0,700),reps:numeric(b.reps,1,500)});break;
+   case 'photo':{const data=string(b.data,400000);if(!/^[A-Za-z0-9+/=]+$/.test(data)||d.photos.length>=12)fail(400,'Up to 12 small images.');d.photos.push({day:today,data});break;}
+   case 'book':case 'cancel':{
+    const pt=b.kind==='pt';const item=c.classes.find(x=>x.id===b.item);if(!item)fail(400,'Unknown session.');
+    const time=pt?string(b.time,5):item.time;if(pt&&!['06:00','07:00','08:00','17:00','18:00','19:00'].includes(time))fail(400,'Invalid PT slot.');
+    const dt=Date.parse(b.day+'T'+time+':00+05:30');if(!Number.isFinite(dt)||dt<Date.now()||dt>Date.now()+31*86400000)fail(400,'Choose an upcoming slot.');
+    const id=[pt?'pt':'class',pt?item.coach:item.id,b.day,time].join('|');
+    if(op==='cancel'){if(!d.bookings[id]||dt-Date.now()<7200000)fail(400,'Cancellation closes two hours before the session.');
+     const booked=d.bookings[id]==='Booked';delete d.bookings[id];if(pt&&booked)d.pt++;
+     if(!pt&&booked){const next=rows(g).filter(r=>r.doc.bookings[id]==='Waitlist').sort((a,b)=>(a.doc.queued?.[id]??0)-(b.doc.queued?.[id]??0))[0];if(next){next.doc.bookings[id]='Booked';save(g,next.uid,next.doc);}}
+    }else{if(d.expires<today||d.frozen)fail(403,'An active membership is required.');if(d.bookings[id])fail(409,'Already reserved.');
+     const space=occupancy(g,id)<(pt?1:item.capacity);if(pt&&(!space||d.pt<=0))fail(409,'No available slot or PT credits.');
+     d.bookings[id]=space?'Booked':'Waitlist';(d.queued??={})[id]=Date.now();if(pt)d.pt--;}break;}
+   case 'chat':case 'ticket':d[op==='chat'?'messages':'tickets'].push({text:string(b.text,2000),at:new Date().toISOString(),from:'You'});break;
+   case 'settings':{if(!['language','units','dark','classReminders','waterReminders','workoutReminders','offers'].includes(b.field))fail(400,'Unknown preference.');
+    if(b.field==='language'?!['English','മലയാളം'].includes(b.value):b.field==='units'?!['Metric','Imperial'].includes(b.value):typeof b.value!=='boolean')fail(400,'Invalid preference.');
+    d.settings[b.field]=b.value;break;}
+   case 'read':d.notifications=d.notifications.map(n=>({...n,read:true}));break;
+   case 'challenge':d.challenge=true;break;
+   case 'freeze':if(d.expires<today)fail(400,'No active membership.');if(!d.frozen){d.frozen=today;}else{d.expires=day(Date.parse(d.expires)+Math.min(30,Math.max(0,(Date.parse(today)-Date.parse(d.frozen))/86400000))*86400000);d.frozen=false;}break;
+   case 'guest':if(d.plan!=='Platinum'||d.expires<today||d.frozen||d.guest?.day===today)fail(400,'A current Platinum plan includes one guest pass per day.');d.guest={day:today,code:key().slice(0,12)};break;
+   case 'referral':{if(d.referredBy||d.invoices.length)fail(409,'Referral already used or first payment completed.');const friend=rows(g).find(p=>p.doc.id===b.code&&p.uid!==u);if(!friend)fail(400,'Unknown referral code.');d.referredBy=friend.uid;break;}
+   default:fail(400,'Unknown member action.');
+  }
+  save(g,u,d);
+ }
+ function owner(req){const auth=req.headers.authorization||'';const g=one('SELECT * FROM gyms WHERE credential=?',digest(auth.slice(7)));if(!auth.startsWith('Bearer ')||!g)fail(401,'Owner access required.');return g.id;}
+ async function dispatch(req,body,raw){
+  const path=new URL(req.url,'http://localhost').pathname;
+  if(path==='/health'&&req.method==='GET')return {ok:one('SELECT 1 as ok').ok===1};
+  if(path==='/v1/gym'){
+   owner(req);
+   if(!env.OWNER_CORE_URL)fail(503,'Configure the owner command service.');
+   const result=await call(new URL('/v1/gym',env.OWNER_CORE_URL),{method:req.method,headers:{Authorization:req.headers.authorization,'Content-Type':'application/json'},body:req.method==='POST'?raw:undefined,signal:AbortSignal.timeout(30000),redirect:'error'});
+   const data=await result.json();if(!result.ok)fail(result.status,data.error||'Gym unavailable.');return data;
+  }
+  if(path==='/v2/session'&&req.method==='POST'){
+   if(!env.SUPABASE_URL||!env.SUPABASE_ANON_KEY)fail(503,'Member authentication is not configured.');
+   const auth=req.headers.authorization||'';if(!auth.startsWith('Bearer '))fail(401,'Sign in to your account.');
+   const identity=await call(new URL('/auth/v1/user',env.SUPABASE_URL),{headers:{Authorization:auth,apikey:env.SUPABASE_ANON_KEY},signal:AbortSignal.timeout(8000),redirect:'error'});
+   if(!identity.ok)fail(401,'Sign in again.');
+   const {id:u}=await identity.json();if(!u)fail(401,'Invalid identity.');
+   const g=string(body.gym);if(!one('SELECT id FROM gyms WHERE id=?',g))fail(404,'Unknown gym.');
+   const token=key();transact(()=>{onboard(g,u);run('DELETE FROM sessions_v2 WHERE expires<?',Date.now());run('INSERT INTO sessions_v2 VALUES(?,?,?,?)',digest(token),g,u,Date.now()+12*3600000);});return {token,...snapshot(g,u)};
+  }
+  if(path==='/v2/payments/webhook'&&req.method==='POST'){
+   if(!env.RAZORPAY_WEBHOOK_SECRET||!equals(req.headers['x-razorpay-signature'],createHmac('sha256',env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest('hex')))fail(401,'Invalid signature.');
+   if(body.event!=='payment_link.paid')return {ok:true};
+   const p=body.payload?.payment_link?.entity;return transact(()=>{const o=one('SELECT * FROM orders_v2 WHERE id=?',p?.reference_id??'');
+    if(!o||p.status!=='paid'||p.currency!=='INR'||p.amount_paid!==o.cents)fail(400,'Payment mismatch.');
+    if(o.status==='paid')return {ok:true};const d=get(o.gym,o.uid).doc,detail=JSON.parse(o.detail);
+    if(detail.kind==='plan'){d.plan=detail.item;const start=Math.max(Date.now(),Date.parse(d.expires||'1970-01-01'));d.expires=day(start+30*detail.months*86400000);d.pt+=detail.item==='Gold'?2:detail.item==='Platinum'?12:0;d.frozen=false;
+     if(d.referredBy&&!d.invoices.length){const f=get(o.gym,d.referredBy).doc;f.expires=day(Math.max(Date.now(),Date.parse(f.expires||'1970-01-01'))+15*86400000);save(o.gym,d.referredBy,f);}}
+    d.invoices.unshift({id:o.id,name:detail.item||'Store order',amount:o.cents/100,day:day()});save(o.gym,o.uid,d);run("UPDATE orders_v2 SET status='paid' WHERE id=?",o.id);return {ok:true};});
+  }
+  if(path.startsWith('/v2/owner/')){
+   const g=owner(req);
+   if(path.endsWith('/members')&&req.method==='GET')return {members:rows(g).map(r=>({id:r.doc.id,name:r.doc.name,plan:r.doc.plan,messages:r.doc.messages,tickets:r.doc.tickets})),revenue:one("SELECT COALESCE(SUM(cents),0)/100.0 AS total FROM orders_v2 WHERE gym=? AND status='paid'",g).total};
+   if(path.endsWith('/reply')&&req.method==='POST'){const r=rows(g).find(x=>x.doc.id===body.member);if(!r)fail(404,'Member unavailable.');r.doc.messages.push({from:'Coach',text:string(body.text,2000),at:new Date().toISOString()});save(g,r.uid,r.doc);return {ok:true};}
+   if(path.endsWith('/scan')&&req.method==='POST')return transact(()=>{const h=digest(string(body.code));const p=one('SELECT * FROM passes_v2 WHERE hash=? AND gym=? AND expires>?',h,g,Date.now());if(!p)fail(400,'Expired or invalid gym pass.');
+    const d=get(g,p.uid).doc;if(!d.plan||d.expires<day()||d.frozen)fail(403,'Membership inactive.');run('DELETE FROM passes_v2 WHERE hash=?',h);
+    const visit=d.attendance.findLast(v=>v.day===day()&&!v.out);if(visit)visit.out=new Date().toISOString();else{d.attendance.push({day:day(),at:new Date().toISOString()});if(d.challenge)d.points+=10;}save(g,p.uid,d);return {name:d.name,status:visit?'Checked out':'Checked in'};});
+   fail(404,'Unknown owner route.');
+  }
+  const credential=req.headers.authorization||'';const s=one('SELECT gym,uid,hash FROM sessions_v2 WHERE hash=? AND expires>?',digest(credential.slice(7)),Date.now());
+  if(!credential.startsWith('Bearer ')||!s)fail(401,'Your sign-in has expired.');const g=s.gym,u=s.uid;
+  if(path==='/v2/logout'&&req.method==='POST'){run('DELETE FROM sessions_v2 WHERE hash=?',s.hash);return {ok:true};}
+  if(path==='/v2/member'&&req.method==='GET')return snapshot(g,u);
+  if(path==='/v2/pass'&&req.method==='POST'){const d=get(g,u).doc;if(!d.plan||d.expires<day()||d.frozen)fail(403,'Membership inactive.');const code=key();run('DELETE FROM passes_v2 WHERE expires<=? OR (gym=? AND uid=?)',Date.now(),g,u);run('INSERT INTO passes_v2 VALUES(?,?,?,?)',digest(code),g,u,Date.now()+30000);return {code};}
+  if(path==='/v2/action'&&req.method==='POST')return transact(()=>{const id=string(body.requestId,80);if(!one('SELECT 1 FROM ops_v2 WHERE gym=? AND uid=? AND id=?',g,u,id)){
+   if(get(g,u).version!==body.revision)fail(409,'Records changed. Refresh and review.');action(g,u,body);run('INSERT INTO ops_v2 VALUES(?,?,?)',g,u,id);}return snapshot(g,u);});
+  if(path==='/v2/checkout'&&req.method==='POST'){
+   if(!env.RAZORPAY_KEY_ID||!env.RAZORPAY_KEY_SECRET||!env.RAZORPAY_WEBHOOK_SECRET)fail(503,'Online payments are not configured.');
+   const id=digest(g+'|'+u+'|'+string(body.requestId,80)).slice(0,32);const cents=price(g,body)*100;
+   const existing=one('SELECT * FROM orders_v2 WHERE id=?',id);
+   if(existing){const prev=JSON.parse(existing.detail);if(prev.url&&existing.status==='open')return {url:prev.url};fail(409,'Payment request already exists. Refresh your payments.');}
+   run('INSERT INTO orders_v2 VALUES(?,?,?,?,?,?)',id,g,u,cents,json(body),'pending');
+   const result=await call('https://api.razorpay.com/v1/payment_links',{method:'POST',headers:{Authorization:'Basic '+Buffer.from(env.RAZORPAY_KEY_ID+':'+env.RAZORPAY_KEY_SECRET).toString('base64'),'Content-Type':'application/json'},body:json({amount:cents,currency:'INR',reference_id:id,description:body.kind==='plan'?'Gym membership':'Gym store order'}),signal:AbortSignal.timeout(12000)});
+   if(!result.ok)fail(502,'Payment provider did not open checkout.');const link=await result.json();run("UPDATE orders_v2 SET detail=?,status='open' WHERE id=? AND status='pending'",json({...body,url:link.short_url}),id);return {url:link.short_url};
+  }
+  fail(404,'Unknown route.');
+ }
+ const handler=async(req,res)=>{try{res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type','application/json');res.setHeader('X-Content-Type-Options','nosniff');
+  if(env.GYM_WEB_ORIGIN&&req.headers.origin===env.GYM_WEB_ORIGIN){res.setHeader('Access-Control-Allow-Origin',env.GYM_WEB_ORIGIN);res.setHeader('Vary','Origin');if(req.method==='OPTIONS'){res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');res.setHeader('Access-Control-Allow-Methods','GET,POST');res.writeHead(204);res.end();return;}}
+  let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>520000)fail(413,'File too large.');chunks.push(chunk);}const raw=Buffer.concat(chunks).toString();
+  let body={};if(raw){try{body=JSON.parse(raw);}catch{fail(400,'Invalid JSON.');}if(!body||Array.isArray(body)||typeof body!=='object')fail(400,'Invalid request.');}
+  res.end(json(await dispatch(req,body,raw)));}catch(e){res.statusCode=e.status||500;res.end(json({error:e.status?e.message:'The gym service is temporarily unavailable.'}));}};
+ return {handler,provision(name,branches,color='b79760'){const id=key().slice(0,12),owner=key();run('INSERT INTO gyms VALUES(?,?,?)',id,digest(owner),json({id,name,branches,color:parseInt('ff'+color,16)}));return {gym:id,owner};},
+ setCatalog(id,c){if(!one('SELECT id FROM gyms WHERE id=?',id))fail(404,'Unknown gym.');run('INSERT OR REPLACE INTO catalog_v2 VALUES(?,?)',id,json(c));}};
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ const db=new DatabaseSync(process.env.GYM_DB||'gyms.sqlite'),api=service(db);
+ if(process.argv[2]==='create'){const [name,branches]=process.argv.slice(3);if(!name||!branches||branches.split(',').length>3)throw Error('create "Gym name" "Main,North"');console.log(json(api.provision(name,branches.split(','))));db.close();}
+ else if(process.argv[2]==='catalog'){api.setCatalog(process.argv[3],JSON.parse(readFileSync(process.argv[4],'utf8')));db.close();}
+ else{const server=http.createServer(api.handler);server.requestTimeout=20000;server.listen(Number(process.env.PORT||8793),process.env.GYM_HOST||'127.0.0.1');}
+}

@@ -1,0 +1,420 @@
+part of 'gym_app.dart';
+
+class MemberStart extends HookWidget {
+  const MemberStart({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final page = useState('splash'),
+        busy = useState(false),
+        message = useState('');
+    final phone = useTextEditingController(text: '+91 '),
+        otp = useTextEditingController(),
+        email = useTextEditingController(),
+        password = useTextEditingController();
+    final create = useState(false),
+        demo = useRef(false),
+        model = useState<MemberPortal?>(null),
+        step = useState(0);
+    Future<void> open(bool sample) async {
+      if (busy.value) return;
+      busy.value = true;
+      message.value = '';
+      try {
+        final m = MemberPortal(sample);
+        await m.open();
+        if (context.mounted) {
+          model.value = m;
+          demo.value = sample;
+          page.value =
+              m.data['profileSet'] == true ||
+                  (!sample && m.data['name'] != 'Member')
+              ? 'member'
+              : 'goals';
+        }
+      } catch (e) {
+        if (context.mounted) message.value = cleanError(e);
+      } finally {
+        if (context.mounted) busy.value = false;
+      }
+    }
+
+    useEffect(() {
+      var valid = true;
+      StreamSubscription<dynamic>? auth;
+      Future<void> boot() async {
+        await Future<void>.delayed(const Duration(milliseconds: 450));
+        if (!valid) return;
+        page.value = 'intro';
+        try {
+          if (liveGymConfigured) {
+            await initGymIdentity();
+            if (!valid) return;
+            auth = sb.Supabase.instance.client.auth.onAuthStateChange.listen((
+              event,
+            ) {
+              if (valid &&
+                  event.session != null &&
+                  model.value == null &&
+                  !busy.value)
+                unawaited(open(false));
+            });
+          }
+        } catch (e) {
+          if (valid) message.value = cleanError(e);
+        }
+      }
+
+      boot();
+      return () {
+        valid = false;
+        auth?.cancel();
+      };
+    }, []);
+    Future<void> work(Future<void> Function() fn) async {
+      if (busy.value) return;
+      busy.value = true;
+      message.value = '';
+      try {
+        await fn();
+      } catch (e) {
+        if (context.mounted) message.value = cleanError(e);
+      } finally {
+        if (context.mounted) busy.value = false;
+      }
+    }
+
+    Future<void> authWork(
+      Future<void> Function(sb.GoTrueClient auth) fn,
+    ) async {
+      await work(() async {
+        if (!liveGymConfigured)
+          throw const FormatException(
+            'Live sign-in needs a configured gym server. Explore the sample gym below.',
+          );
+        await initGymIdentity();
+        await fn(sb.Supabase.instance.client.auth);
+      });
+      if (liveGymConfigured &&
+          context.mounted &&
+          model.value == null &&
+          sb.Supabase.instance.client.auth.currentSession != null)
+        await open(false);
+    }
+
+    Future<void> logout() async {
+      await model.value?.logout();
+      if (context.mounted) {
+        model.value = null;
+        page.value = 'login';
+      }
+    }
+
+    if (page.value == 'member' && model.value != null)
+      return MemberPage(model.value!, onLogout: logout);
+    if (page.value == 'goals' && model.value != null)
+      return MemberPage(
+        model.value!,
+        section: 'goals',
+        onContinue: () async {
+          if (context.mounted) page.value = 'member';
+        },
+        onLogout: logout,
+      );
+    void owner() => Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const GymEntry()),
+    );
+    final intro = page.value == 'intro';
+    Widget cta(String s, VoidCallback fn) =>
+        FilledButton(onPressed: busy.value ? null : fn, child: Text(s));
+    if (page.value == 'splash')
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const _Monogram(),
+              gap(),
+              Text('IronPulse', style: editorial(40)),
+              Text(
+                'P R E M I U M   F I T N E S S   C L U B',
+                style: detail(10),
+              ),
+              gap(18),
+              const SizedBox(
+                width: 90,
+                child: LinearProgressIndicator(color: gold),
+              ),
+            ],
+          ),
+        ),
+      );
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 500),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
+              children: [
+                if (intro) ...[
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => page.value = 'login',
+                      child: const Text('Skip'),
+                    ),
+                  ),
+                  heroPanel(
+                    Center(
+                      child: SizedBox.square(
+                        dimension: 146,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            const SizedBox.expand(
+                              child: CircularProgressIndicator(
+                                value: .72,
+                                color: gold,
+                                backgroundColor: sand,
+                                strokeWidth: 10,
+                              ),
+                            ),
+                            Text('72%', style: editorial(32)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    height: 222,
+                  ),
+                  gap(24),
+                  Text(
+                    [
+                      'Track every rep,\nsee real progress',
+                      'Book a class that fits your day',
+                      'Your gym, ready to talk',
+                    ][step.value],
+                    style: editorial(34),
+                  ),
+                  gap(10),
+                  Text(
+                    [
+                      'Personal workout plans, live class booking and progress analytics — all in one app.',
+                      'Reserve a class, join the waitlist or book time with a trainer.',
+                      'Ask the voice assistant about your activity in Malayalam or English.',
+                    ][step.value],
+                    style: detail(16),
+                  ),
+                  gap(24),
+                  Row(
+                    children: [
+                      for (var i = 0; i < 3; i++)
+                        Container(
+                          width: i == step.value ? 24 : 7,
+                          height: 6,
+                          margin: const EdgeInsets.only(right: 4),
+                          decoration: BoxDecoration(
+                            color: i == step.value ? gold : sand,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                    ],
+                  ),
+                  gap(22),
+                  cta('Next', () {
+                    if (step.value == 2) {
+                      page.value = 'login';
+                    } else {
+                      step.value++;
+                    }
+                  }),
+                ] else ...[
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: BackButton(
+                      onPressed: () {
+                        page.value = page.value == 'login' ? 'intro' : 'login';
+                        message.value = '';
+                      },
+                    ),
+                  ),
+                  gap(16),
+                  Text(switch (page.value) {
+                    'otp' => 'Verify your number',
+                    'email' =>
+                      create.value ? 'Create your account' : 'Email sign-in',
+                    _ => 'Welcome back 👋',
+                  }, style: editorial(32)),
+                  gap(8),
+                  Text(
+                    page.value == 'otp'
+                        ? 'Enter the six-digit code sent to ${phone.text}.'
+                        : 'Log in to continue your fitness journey.',
+                    style: detail(),
+                  ),
+                  gap(20),
+                  if (page.value == 'login') ...[
+                    TextField(
+                      controller: phone,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                        labelText: 'Mobile number',
+                      ),
+                    ),
+                    gap(12),
+                    cta(
+                      'Send OTP',
+                      () => authWork((auth) async {
+                        await auth.signInWithOtp(
+                          phone: phone.text.replaceAll(' ', ''),
+                        );
+                        if (context.mounted) page.value = 'otp';
+                      }),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: Text(
+                        'or continue with',
+                        textAlign: TextAlign.center,
+                        style: detail(12),
+                      ),
+                    ),
+                    for (final pair in [
+                      ('Google', sb.OAuthProvider.google),
+                      ('Apple', sb.OAuthProvider.apple),
+                    ])
+                      OutlinedButton(
+                        onPressed: busy.value
+                            ? null
+                            : () => authWork((auth) async {
+                                await auth.signInWithOAuth(
+                                  pair.$2,
+                                  redirectTo: kIsWeb
+                                      ? Uri.base.origin
+                                      : 'com.bilvok.gym://login-callback',
+                                );
+                              }),
+                        child: Text('Continue with ${pair.$1}'),
+                      ),
+                    OutlinedButton(
+                      onPressed: () {
+                        page.value = 'email';
+                        message.value = '';
+                      },
+                      child: const Text('Use Email & Password'),
+                    ),
+                  ] else if (page.value == 'otp') ...[
+                    TextField(
+                      controller: otp,
+                      maxLength: 6,
+                      keyboardType: TextInputType.number,
+                      autofillHints: const [AutofillHints.oneTimeCode],
+                      decoration: const InputDecoration(
+                        labelText: 'Verification code',
+                      ),
+                    ),
+                    cta(
+                      'Verify & Continue',
+                      () => authWork((auth) async {
+                        await auth.verifyOTP(
+                          type: sb.OtpType.sms,
+                          phone: phone.text.replaceAll(' ', ''),
+                          token: otp.text.trim(),
+                        );
+                      }),
+                    ),
+                    TextButton(
+                      onPressed: busy.value
+                          ? null
+                          : () => authWork(
+                              (auth) => auth.signInWithOtp(
+                                phone: phone.text.replaceAll(' ', ''),
+                              ),
+                            ),
+                      child: const Text('Resend code'),
+                    ),
+                  ] else ...[
+                    TextField(
+                      controller: email,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(labelText: 'Email'),
+                    ),
+                    gap(8),
+                    TextField(
+                      controller: password,
+                      obscureText: true,
+                      decoration: const InputDecoration(labelText: 'Password'),
+                    ),
+                    gap(12),
+                    cta(
+                      create.value ? 'Create account' : 'Sign in',
+                      () => authWork((auth) async {
+                        if (create.value) {
+                          final response = await auth.signUp(
+                            email: email.text.trim(),
+                            password: password.text,
+                          );
+                          if (response.session == null && context.mounted)
+                            message.value =
+                                'Check your email to confirm your account.';
+                        } else {
+                          await auth.signInWithPassword(
+                            email: email.text.trim(),
+                            password: password.text,
+                          );
+                        }
+                      }),
+                    ),
+                    TextButton(
+                      onPressed: () => create.value = !create.value,
+                      child: Text(
+                        create.value
+                            ? 'Already registered? Sign in'
+                            : 'Create an account',
+                      ),
+                    ),
+                  ],
+                ],
+                gap(8),
+                OutlinedButton.icon(
+                  onPressed: busy.value ? null : () => open(true),
+                  icon: const Icon(Icons.fitness_center),
+                  label: const Text('Explore sample gym'),
+                ),
+                TextButton(
+                  onPressed: busy.value ? null : owner,
+                  child: const Text('Owner workspace'),
+                ),
+                if (busy.value) const LinearProgressIndicator(color: gold),
+                if (message.value.isNotEmpty)
+                  Text(message.value, style: detail(13)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Monogram extends StatelessWidget {
+  const _Monogram();
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 80,
+    height: 80,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: gold,
+      borderRadius: BorderRadius.circular(22),
+    ),
+    child: const Text(
+      'IP',
+      style: TextStyle(
+        fontSize: 32,
+        fontWeight: FontWeight.w800,
+        color: charcoal,
+      ),
+    ),
+  );
+}

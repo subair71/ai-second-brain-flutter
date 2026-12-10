@@ -1,4 +1,13 @@
 import 'dart:async';
+import 'package:http/http.dart' as http;
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:intl/intl.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as sb;
+import 'package:url_launcher/url_launcher.dart';
+import '../data/member_portal.dart';
+import '../data/member_reminders.dart';
+import '../data/direct_gemini.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -24,6 +33,14 @@ part 'gym_entry.dart';
 part 'club.dart';
 part 'voice_session.dart';
 part 'gym_key.dart';
+part 'member_start.dart';
+part 'member_style.dart';
+part 'member_admin.dart';
+part 'member_page.dart';
+part 'member_account.dart';
+part 'member_club.dart';
+part 'member_training.dart';
+part 'member_voice.dart';
 
 final _messages=GlobalKey<ScaffoldMessengerState>();
 void say(Object message){
@@ -35,7 +52,7 @@ class GymApp extends StatelessWidget {
     title:'Bilvok Gym',
     debugShowCheckedModeBanner:false,
     scaffoldMessengerKey:_messages,
-    theme:ThemeData(useMaterial3:true,fontFamily:'BrainSans',colorSchemeSeed:const Color(0xff175c51),scaffoldBackgroundColor:paper),
-    home:const GymEntry(),
+    theme:ironTheme(),
+    home:const MemberStart(),
   );
 }

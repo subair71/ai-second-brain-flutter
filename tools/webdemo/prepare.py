@@ -14,7 +14,8 @@ def between(s,a,b,new=''):return s[:s.index(a)]+new+s[s.index(b,s.index(a)):]
 # This assembled package must be analyzed independently of the source templates.
 put('analysis_options.yaml', 'analyzer: {}\n')
 shutil.copytree('assets',out/'assets',dirs_exist_ok=True)
-for p in ['domain/club','domain/gym_workspace','domain/models','domain/voice','domain/gym','domain/business','data/gym_connection','data/session_microphone','application/club_service','presentation/gym_app','presentation/gym_key','presentation/gym_widgets','presentation/gym_entry','presentation/club','presentation/voice_session']:
+for f in (root/'lib/presentation').glob('member_*.dart'):copy(str(f.relative_to(root)))
+for p in ['data/member_portal','domain/club','domain/gym_workspace','domain/models','domain/voice','domain/gym','domain/business','data/gym_connection','data/session_microphone','application/club_service','presentation/gym_app','presentation/gym_key','presentation/gym_widgets','presentation/gym_entry','presentation/club','presentation/voice_session']:
  copy('lib/'+p+'.dart')
 put('pubspec.yaml',between(get('pubspec.yaml'),'  path_provider:','dev_dependencies:',"""  sqlite3: 2.7.5
   pdf: 3.11.3
@@ -49,3 +50,5 @@ put(p,s)
 put('lib/application/gym_providers.dart', "import 'package:flutter_riverpod/flutter_riverpod.dart';\nimport '../data/gym_output.dart';\nfinal gymSpeechProvider=Provider((ref)=>GymSpeaker());\n")
 copy('lib/main.dart')
 for name,path in {'browser.dart':'lib/data/browser.dart','providers.dart':'lib/application/providers.dart','index.html':'web/index.html','manifest.json':'web/manifest.json','bridge.js':'web/bridge.js'}.items():put(path,(src/name).read_text())
+
+put('lib/data/member_reminders.dart', "import 'member_portal.dart';\nFuture<void> scheduleClassReminder(MemberPortal m,String slot,String label)async{}\nFuture<void> cancelClassReminder(MemberPortal m,String slot)async{}\n")

@@ -23,7 +23,7 @@ jobs:
           flutter-version: 3.50.2
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - run: node --test test/*.mjs
       - run: python3 tools/check.py
       - run: python3 tools/mobile.py
@@ -36,8 +36,8 @@ jobs:
         run: |
           set -eu
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-debug.apk dist/Bilvok-Gym-1.0-debug.apk
-          apk=dist/Bilvok-Gym-1.0-debug.apk
+          cp build/app/outputs/flutter-apk/app-debug.apk dist/Bilvok-IronPulse-1.1-debug.apk
+          apk=dist/Bilvok-IronPulse-1.1-debug.apk
           tools_dir=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools_dir/apksigner" verify --verbose --print-certs "$apk"
           "$tools_dir/aapt" dump badging "$apk" > dist/badging.txt

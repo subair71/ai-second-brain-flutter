@@ -131,7 +131,7 @@ void main(){
      File('build/screens/gym-${q.topic.name}.pdf').writeAsBytesSync(result.bytes);
    }
  });
- testWidgets('Home opens chat and a real attendance list',(tester)async{
+ testWidgets('Gym desk opens chat and a real attendance list',(tester)async{
    final font=FontLoader('BrainSans')..addFont(rootBundle.load('assets/Regular.ttf'))..addFont(rootBundle.load('assets/Semibold.ttf'));
    await font.load();
    tester.view.physicalSize=const Size(376,820);tester.view.devicePixelRatio=1;
@@ -149,22 +149,7 @@ void main(){
        image.dispose();
      });
    }
-   await tester.pumpWidget(ProviderScope(child:RepaintBoundary(key:key,child:MaterialApp(navigatorKey:router,theme:ThemeData(fontFamily:'BrainSans'),home:screen(8)))));
-   await tester.pumpAndSettle();
-   await tester.tap(find.text('Bilvok AI'));
-   await capture('business-home');
-   for(final pair in [('Trading','Monthly sales trend'),('Cleaning','Today’s cleaning schedule'),('Construction','Progress by site'),('Business Consultancy','Which cases are pending?'),('Grocery','What expires within a week?'),('Hotel','Which rooms are available?')]){
-     await tester.scrollUntilVisible(find.text(pair.$1),140,scrollable:find.byType(Scrollable).first);await tester.pumpAndSettle();
-     await tester.tap(find.text(pair.$1));await capture('business-${pair.$1}');
-     expect(find.text('Open report  ↗'),findsNothing);
-     await tester.scrollUntilVisible(find.text(pair.$2),130,scrollable:find.byType(Scrollable).first);await tester.pumpAndSettle();
-     await tester.tap(find.text(pair.$2));await capture('report-${pair.$1}');
-     expect(find.text('Save PDF'),findsOneWidget);
-     router.currentState!.pop();await tester.pumpAndSettle();
-     router.currentState!.pop();await tester.pumpAndSettle();
-   }
-   await tester.scrollUntilVisible(find.text('Gym Assistant & Desk'),130,scrollable:find.byType(Scrollable).first);await tester.pumpAndSettle();
-   await tester.tap(find.text('Gym Assistant & Desk'));
+   await tester.pumpWidget(ProviderScope(child:RepaintBoundary(key:key,child:MaterialApp(navigatorKey:router,theme:ThemeData(fontFamily:'BrainSans'),home:screen(49)))));
    await capture('gym-chat');
    await tester.tap(find.text('Member desk'));await capture('member-desk');
    await tester.tap(find.text('Add member'));await tester.pumpAndSettle();

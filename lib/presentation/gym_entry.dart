@@ -1,4 +1,4 @@
-part of 'app.dart';
+part of 'gym_app.dart';
 
 class GymEntry extends HookConsumerWidget{
  const GymEntry({super.key});

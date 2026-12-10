@@ -1,8 +1,45 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import '../server/gym.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:second_brain/presentation/gym_app.dart';
+import 'package:second_brain/domain/gym_workspace.dart';
 
 void main(){
+  testWidgets('A new installation creates an empty named gym and restores it', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const ProviderScope(child:GymApp()));
+    await tester.pumpAndSettle();
+    expect(find.text('Connect to a shared gym'),findsOneWidget);
+    await tester.tap(find.text('Gym on this device'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first,'Atlas Fitness');
+    await tester.tap(find.text('Create gym'));
+    await tester.pumpAndSettle();
+    expect(find.text('ATLAS FITNESS'),findsOneWidget);
+    expect(find.text('0 members'),findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(const ProviderScope(child:GymApp()));
+    await tester.pumpAndSettle();
+    expect(find.text('ATLAS FITNESS'),findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  test('Real attendance and members survive midnight without synthetic visits',(){
+    final brand=GymBrand('atlas','Atlas',['Main'],0xff175c51);
+    final events=[
+      {'at':'2026-12-08T08:00:00Z','command':{'op':'Add member','branch':1,'name':'Alex','phone':'1234567','plan':'Basic','clock':'08:00'}},
+      {'at':'2026-12-08T08:12:00Z','command':{'op':'Check in','branch':1,'member':'1','method':'Desk','clock':'08:12'}},
+    ];
+    final gym=restoreGym(brand,events,DateTime.utc(2026,12,9));
+    expect(gym.members.length,1);
+    expect(gym.occupied(1),0);
+    expect(gym.report('Attendance',1,'Yesterday').summary,'1 visits');
+    expect(gym.report('Attendance',1,'Today').summary,'0 visits');
+  });
   test('Gym credentials isolate records and stale device writes fail',(){
     final sqlite=sqlite3.openInMemory();addTearDown(sqlite.dispose);
     final store=GymStore(sqlite);

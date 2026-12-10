@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:second_brain/domain/club.dart';
 import 'package:second_brain/application/club_service.dart';
-import 'package:second_brain/presentation/app.dart';
+import 'package:second_brain/presentation/gym_app.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';

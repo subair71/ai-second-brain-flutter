@@ -4,6 +4,8 @@ root=pathlib.Path.cwd()
 src=root/'tools/webdemo'
 out=root/'web_target'
 out.mkdir(exist_ok=True)
+# Remove previously generated Dart sources when rebuilding an older web target.
+shutil.rmtree(out/'lib',ignore_errors=True)
 def get(p):return (root/p).read_text()
 def put(p,s):
  f=out/p;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(s)
@@ -12,24 +14,13 @@ def between(s,a,b,new=''):return s[:s.index(a)]+new+s[s.index(b,s.index(a)):]
 # This assembled package must be analyzed independently of the source templates.
 put('analysis_options.yaml', 'analyzer: {}\n')
 shutil.copytree('assets',out/'assets',dirs_exist_ok=True)
-for p in ['domain/club','domain/gym_workspace','data/gym_connection','presentation/gym_entry','presentation/club','application/club_service','domain/models','domain/voice','domain/business','domain/gym','data/review','data/voice_ai','data/gym_ai','data/business_ai','application/gym_providers','application/desk_filters','data/session_microphone','presentation/desk','presentation/gym_overview','presentation/gym_voice','presentation/voice_session']:
+for p in ['domain/club','domain/gym_workspace','domain/models','domain/voice','domain/gym','domain/business','data/gym_connection','data/session_microphone','application/club_service','presentation/gym_app','presentation/gym_key','presentation/gym_widgets','presentation/gym_entry','presentation/club','presentation/voice_session']:
  copy('lib/'+p+'.dart')
 put('pubspec.yaml',between(get('pubspec.yaml'),'  path_provider:','dev_dependencies:',"""  sqlite3: 2.7.5
   pdf: 3.11.3
   image: 4.5.4
   flutter_secure_storage: ^9.2.4
-""").replace('    - family: BrainSans','    - family: Malayalam\n      fonts:\n        - asset: assets/Malayalam.ttf\n    - family: BrainSans').replace('    - assets/copyright','    - assets/Malayalam-OFL.txt\n    - assets/copyright'))
-for x in ['desk','business_store','gym_demo','gym_seed']:
- p='lib/data/'+x+'.dart'
- s=get(p).replace("import 'dart:io';","").replace("import 'package:sqlite3/sqlite3.dart';","import 'webdb.dart';")
- if x=='desk':
-  s=between(s,'String? demoDirectory;','typedef DeskRow',"""Database openSnapshot(Sector s,DateTime day,Database Function() seed,{bool persistent=false,String namespace=''}){
- final db=takeReady(s,day,namespace)??seed();
- try{restoreOperations(s,day,db,namespace);return db;}catch(_){db.dispose();rethrow;}
-}
-""")
-  s=s.replace("db.execute(preview?'ROLLBACK':'COMMIT');","if(!preview)saveOperation(this,day,action,id,module,name,note,amount,due,extra,values);\n     db.execute(preview?'ROLLBACK':'COMMIT');")
- put(p,s)
+"""))
 p='lib/data/direct_gemini.dart'
 s=get(p).replace("import 'dart:io';","import 'package:http/http.dart' as http;").replace("import 'package:flutter_secure_storage/flutter_secure_storage.dart';","")
 s=between(s,'  static const slot','  Future<void> save',"""  String? token;
@@ -55,21 +46,6 @@ s=between(s,' final _tts','Future<Attachment> gymPdf',""" Future<void> speakLoca
 }
 """)
 put(p,s)
-p='lib/presentation/app.dart'
-s=get(p).replace("import 'dart:async';","import 'dart:async';\nimport '../data/webdb.dart';")
-s=between(s,"part 'entry.dart';",'final router')
-s=s[:s.index('void openTask')]+get('tools/webdemo/shell.dart')
-put(p,s)
-p='lib/presentation/ui.dart'
-s=get(p).split('Widget memoryRow')[0]
-s=between(s,'Widget toggle(','Widget chip(')
-s=between(s,'Widget nav(','Widget frame(',"Widget nav(int i)=>const SizedBox.shrink();\n")
-put(p,s)
-p='lib/presentation/business.dart'
-s=get(p).replace("action('Open Second Brain',()=>go(8))","gap(12),small('Safari · Share > Add to Home Screen'),gap(16)")
-s=s.replace("circle('KeyRound',()=>showDialog<void>(context:context,builder:(_)=>const GeminiDialog()))","TextButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(_)=>const GeminiDialog()),icon:const Icon(Icons.key_rounded),label:const Text('Gemini key'))")
-put(p,s)
-p='lib/presentation/gym.dart'
-s=get(p).replace("say('PDF saved')","say('PDF ready. Check your downloads.')").replace("if(r.request.pdf)export();","if(r.request.pdf)say('Tap Save PDF to download your report.');")
-put(p,s)
-for name,path in {'webdb.dart':'lib/data/webdb.dart','browser.dart':'lib/data/browser.dart','providers.dart':'lib/application/providers.dart','main.dart':'lib/main.dart','index.html':'web/index.html','manifest.json':'web/manifest.json','bridge.js':'web/bridge.js'}.items():put(path,(src/name).read_text())
+put('lib/application/gym_providers.dart', "import 'package:flutter_riverpod/flutter_riverpod.dart';\nimport '../data/gym_output.dart';\nfinal gymSpeechProvider=Provider((ref)=>GymSpeaker());\n")
+copy('lib/main.dart')
+for name,path in {'browser.dart':'lib/data/browser.dart','providers.dart':'lib/application/providers.dart','index.html':'web/index.html','manifest.json':'web/manifest.json','bridge.js':'web/bridge.js'}.items():put(path,(src/name).read_text())

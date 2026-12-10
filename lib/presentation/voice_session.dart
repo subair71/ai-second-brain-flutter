@@ -1,4 +1,4 @@
-part of 'app.dart';
+part of 'gym_app.dart';
 
 enum VoicePhase { ready, opening, listening, processing, speaking, failed }
 

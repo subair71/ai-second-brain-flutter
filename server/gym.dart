@@ -65,6 +65,16 @@ Future<void> serve(HttpRequest req,GymStore store)async{
   res.headers.set('Cache-Control','no-store');
   void reply(int status,Object data){res.statusCode=status;res.write(jsonEncode(data));}
   try{
+    final origin=Platform.environment['GYM_WEB_ORIGIN'];
+    if(origin!=null && req.headers.value('origin')==origin){
+      res.headers.set('Access-Control-Allow-Origin',origin);
+      res.headers.set('Vary','Origin');
+      if(req.method=='OPTIONS'){
+        res.headers.set('Access-Control-Allow-Methods','GET, POST');
+        res.headers.set('Access-Control-Allow-Headers','Authorization, Content-Type');
+        res.statusCode=204;return;
+      }
+    }
     if(req.uri.path!='/v1/gym'){reply(404,{'error':'Unknown route.'});return;}
     final auth=req.headers.value('authorization')??'';
     final brand=auth.startsWith('Bearer ')?store.brandFor(auth.substring(7)):null;

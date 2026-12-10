@@ -1,4 +1,4 @@
-part of 'app.dart';
+part of 'gym_app.dart';
 
 const clubSections=<String,String>{
  'Membership':'Members|Add member|Profiles|Pass|Edit name|Edit phone|Add photo|Add document|Documents|Emergency contact|Set birthday|Change plan|Freeze|Unfreeze|Renew|Transfer|Link family|Family memberships|Enable cross-branch|Disable cross-branch|Guest pass|Trial pass|Guest passes|Trial passes|Signups|Plans|Expiry|Expired|Frozen|Renewals',
@@ -24,7 +24,7 @@ class ClubPage extends HookConsumerWidget{
  const ClubPage({super.key,this.onSwitch});
  @override Widget build(BuildContext context,WidgetRef ref){
    final club=ref.watch(clubProvider);
-   return club.when(data:(v)=>ClubShell(v,key:ValueKey(v.tenantId),onSwitch:onSwitch),loading:()=>const Scaffold(body:Center(child:CircularProgressIndicator())),error:(e,_)=>frame([title('Gym workspace'),small('Unable to load your gym. ${cleanError(e)}'),button('Retry',()=>ref.invalidate(clubProvider)),if(onSwitch!=null)action('Switch gym',onSwitch!)]));
+   return club.when(data:(v)=>ClubShell(v,key:ValueKey(v.tenantId),onSwitch:onSwitch),loading:()=>const Scaffold(body:Center(child:CircularProgressIndicator())),error:(e,_)=>Scaffold(body:SafeArea(child:ListView(padding:const EdgeInsets.all(24),children:[title('Gym workspace'),small('Unable to load your gym. ${cleanError(e)}'),button('Retry',()=>ref.invalidate(clubProvider)),if(onSwitch!=null)action('Switch gym',onSwitch!)]))));
  }
 }
 class ClubShell extends HookConsumerWidget{

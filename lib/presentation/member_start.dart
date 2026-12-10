@@ -297,7 +297,7 @@ class MemberStart extends HookWidget {
                                   pair.$2,
                                   redirectTo: kIsWeb
                                       ? Uri.base.origin
-                                      : 'com.bilvok.gym://login-callback',
+                                      : "${const String.fromEnvironment('GYM_AUTH_SCHEME', defaultValue: 'com.bilvok.gym')}://login-callback",
                                 );
                               }),
                         child: Text('Continue with ${pair.$1}'),
@@ -415,7 +415,7 @@ class _Monogram extends StatelessWidget {
       borderRadius: BorderRadius.circular(22),
     ),
     child: const Text(
-      'IP',
+      String.fromEnvironment('GYM_MONOGRAM', defaultValue: 'IP'),
       style: TextStyle(
         fontSize: 32,
         fontWeight: FontWeight.w800,

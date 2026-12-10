@@ -6,3 +6,4 @@ build/
 *.keystore
 key.properties
 .flutter-plugins*
+/web_target/

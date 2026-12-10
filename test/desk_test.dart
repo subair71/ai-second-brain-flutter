@@ -32,6 +32,61 @@ void main(){
    expect(pass.bytes.length,greaterThan(1000));
    expect(db.list(d.add(const Duration(days:1)),search:'#501'),isEmpty);
  });
+ test('Member queues agree with their dashboard counts after a fee or attendance change',(){
+   final db=DemoGym();
+   addTearDown(db.close);
+   void checkCounts(){
+     final counts=db.gymQueueCounts(d);
+     for(final pair in [(GymTopic.inside,counts.inside),(GymTopic.expired,counts.expired),
+       (GymTopic.expiring,counts.expiring),(GymTopic.dues,counts.dues)]){
+       expect(db.list(d,memberQueue:pair.$1),hasLength(pair.$2));
+     }
+   }
+   checkCounts();
+   db.apply(d,'Add member',name:'Queue Demo',note:'000246810');
+   final id=db.list(d,search:'Queue Demo').single['id'] as int;
+   final key='#$id';
+   expect(db.list(d,memberQueue:GymTopic.dues,search:key).single['due'],150);
+   db.apply(d,'Collect fees',id:id,amount:40);
+   expect(db.list(d,memberQueue:GymTopic.dues,search:key).single['due'],110);
+   db.apply(d,'Change plan',id:id,extra:'Plus');
+   expect(db.list(d,search:key).single['price'],240);
+   db.apply(d,'Collect fees',id:id,amount:110);
+   expect(db.list(d,memberQueue:GymTopic.dues,search:key),isEmpty);
+   db.apply(d,'Check in',id:id);
+   expect(db.list(d,memberQueue:GymTopic.inside,search:key),hasLength(1));
+   db.apply(d,'Check out',id:id);
+   expect(db.list(d,memberQueue:GymTopic.inside,search:key),isEmpty);
+   checkCounts();
+ });
+ test('PT booking enforces member and trainer availability and permits cancellation and completion',(){
+   final db=DemoGym();
+   addTearDown(db.close);
+   int add(String name,String phone){
+     db.apply(d,'Add member',name:name,note:phone,values:{'person':'PT Test Coach'});
+     return db.list(d,search:name).single['id'] as int;
+   }
+   final first=add('PT Client One','000100001');
+   final second=add('PT Client Two','000100002');
+   final expired=db.list(d,memberQueue:GymTopic.expired).first['id'] as int;
+   expect(()=>db.apply(d,'Book PT session',id:expired,note:'09:00'),throwsException);
+   expect(()=>db.apply(d,'Book PT session',id:first,note:'23:45'),throwsException);
+   db.apply(d,'Book PT session',id:first,note:'09:00');
+   final original=db.listGymItems(d,'sessions',search:'#$first').single['id'] as int;
+   expect(()=>db.apply(d,'Book PT session',id:first,note:'09:15'),throwsException);
+   expect(()=>db.apply(d,'Book PT session',id:second,note:'08:55'),throwsException);
+   expect(()=>db.apply(d,'Complete PT session',id:original),throwsException);
+   db.apply(d,'Cancel PT session',id:original);
+   expect(()=>db.apply(d,'Cancel PT session',id:original),throwsException);
+   db.apply(d,'Book PT session',id:second,note:'09:00');
+   db.apply(d,'Book PT session',id:first,note:'09:30');
+   final next=db.listGymItems(d,'sessions',search:'#$second').single['id'] as int;
+   final afternoon=d.add(const Duration(hours:14));
+   db.apply(afternoon,'Complete PT session',id:next);
+   expect(db.listGymItems(d,'sessions',search:'#$second').single['status'],'Completed');
+   expect(()=>db.apply(afternoon,'Cancel PT session',id:next),throwsException);
+   expect(()=>db.apply(afternoon,'Book PT session',id:second,note:'12:00'),throwsException);
+ });
  for(final s in Sector.values.where((s)=>s!=Sector.gym)){
    test('${s.title} workflows, mutations and report consistency',(){
      final db=BusinessStore(s);addTearDown(db.close);

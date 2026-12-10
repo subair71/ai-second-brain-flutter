@@ -13,11 +13,15 @@ const sites=['Marina Tower','Creek Villas','Jumeirah Mall','Palm Offices','Deira
 
 Database _seed(Sector s,DateTime day){
  final db=sqlite3.openInMemory();
+ try{for(final _ in seedLedgerSteps(db,s,day)){}return db;}catch(_){db.dispose();rethrow;}
+}
+Iterable<int> seedLedgerSteps(Database db,Sector s,DateTime day)sync*{
  db.execute('BEGIN; CREATE TABLE ledger(dt TEXT,client TEXT,item TEXT,person TEXT,status TEXT,qty INTEGER,revenue INTEGER,paid INTEGER,cost INTEGER,materials INTEGER,labour INTEGER,level INTEGER,ref TEXT);');
  final insert=db.prepare('INSERT INTO ledger VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
  try{
  final first=historyStart(day),last=dateOnly(day);
  for(var d=first;!d.isAfter(last);d=d.add(const Duration(days:1))){
+   yield 1;
    final dt=dayKey(d),n=d.difference(first).inDays,age=last.difference(d).inDays;
    for(int i=0;i<(s==Sector.construction?6:s==Sector.hotel?24:12);i++){
      final k=n*137+i*83+n*i*13;
@@ -57,6 +61,7 @@ Database _seed(Sector s,DateTime day){
  db.execute('CREATE TABLE tickets(kind TEXT,dt TEXT,subject TEXT,note TEXT,amount INTEGER,due TEXT,stage TEXT)');
  final add=db.prepare('INSERT INTO tickets VALUES(?,?,?,?,?,?,?)');
  for(final m in s.registers){
+   yield 1;
    for(int n=0;n<365;n+=7){
      final i=n~/7;
      final subject=switch(s){Sector.construction=>sites[i%6],Sector.grocery=>groceries[i%12],Sector.hotel=>[Measure.kitchen,Measure.tables,Measure.events].contains(m)?'Table ${i%8+1}':'Room ${101+i%24}',Sector.trading=>products[i%12],_=>clients[i%12]};
@@ -72,9 +77,8 @@ Database _seed(Sector s,DateTime day){
    }
  }
  add.dispose();
- db.execute('CREATE INDEX byDate ON ledger(dt); COMMIT; PRAGMA query_only=ON;');
+ db.execute('CREATE INDEX byDate ON ledger(dt); CREATE INDEX ticketSearch ON tickets(kind,dt); COMMIT; PRAGMA query_only=ON;');
  }finally{insert.dispose();}
- return db;
 }
 
 class BusinessStore with Desk implements GymData {

@@ -1,5 +1,16 @@
 import 'models.dart';
 
+enum GymBranch {
+  dubaiMarina('Marina'),
+  deira('Deira'),
+  jumeirah('Jumeirah');
+
+  const GymBranch(this.title);
+  final String title;
+}
+
+const gymHistoryMonths = 24;
+
 enum GymTopic {
   arrivals('Check-ins','ചെക്ക് ഇൻ','checked in|check in|checkin|വന്നവർ|വന്നു|എത്തിയ|ചെക്ക് ഇൻ|ചെക്കിൻ'),
   departures('Check-outs','ചെക്ക് ഔട്ട്','checked out|check out|checkout|പോയവർ|പോയി|പുറത്തു|ചെക്ക് ഔട്ട്|ചെക്കൗട്ട്'),
@@ -51,8 +62,8 @@ abstract interface class GymInterpreter {
 }
 String dayKey(DateTime d)=>d.toIso8601String().substring(0,10);
 DateTime dateOnly(DateTime d)=>DateTime.utc(d.year,d.month,d.day);
-DateTime historyStart(DateTime d)=>DateTime.utc(d.year,d.month-12,d.day+1);
-(DateTime,DateTime) datesFor(GymRequest q,DateTime today){
+DateTime historyStart(DateTime d,{int months=12})=>DateTime.utc(d.year,d.month-months,d.day+1);
+(DateTime,DateTime) datesFor(GymRequest q,DateTime today,{int historyMonths=12}){
  final d=dateOnly(today),y=d.year,m=d.month;
  final monday=d.subtract(Duration(days:d.weekday-1));
  final month=DateTime.utc(y,m);
@@ -74,13 +85,14 @@ DateTime historyStart(DateTime d)=>DateTime.utc(d.year,d.month-12,d.day+1);
    'month'=>(month,d),'lastMonth'=>(DateTime.utc(y,m-1),DateTime.utc(y,m,0)),
    'compare'=>(DateTime.utc(y,m-1),d),
    'sixMonths'=>(DateTime.utc(y,m-5),d),'year'=>(historyStart(d),d),
+   'twoYears'=>(historyStart(d,months:24),d),
    'nextWeek'=>(next,next.add(const Duration(days:6))),
    'next7'=>(d.add(const Duration(days:1)),d.add(const Duration(days:7))),
    'custom'=>(checked(q.start),checked(q.end.isEmpty?q.start:q.end)),
    _=>throw Exception('Please specify a date or date range.')
  };
- if(range.$1.isAfter(range.$2)||range.$1.isBefore(historyStart(d))||
-    (range.$2.isAfter(d)&&q.topic!=GymTopic.expiring))throw Exception('Only the last 12 months are available, plus upcoming renewals.');
+ if(range.$1.isAfter(range.$2)||range.$1.isBefore(historyStart(d,months:historyMonths))||
+    (range.$2.isAfter(d)&&q.topic!=GymTopic.expiring))throw Exception('Only the last $historyMonths months are available, plus upcoming renewals.');
  return range;
 }
 GymRequest? localGym(String input,GymRequest? previous){
@@ -106,6 +118,7 @@ GymRequest? localGym(String input,GymRequest? previous){
  final period=has('compare|comparison|അപേക്ഷിച്ച്|താരതമ്യം')?'compare':has('last month|കഴിഞ്ഞ മാസ')?'lastMonth':
   has('last week|കഴിഞ്ഞ ആഴ്ച')?'lastWeek':has('two weeks|14 days|രണ്ടാഴ്ച|രണ്ട് ആഴ്ച')?'twoWeeks':
   has('next week|അടുത്ത ആഴ്ച')?'nextWeek':has('this week|ഈ ആഴ്ച|ഈയാഴ്ച')?'week':
+  has('24 months|twenty four months|two years|2 years|രണ്ട് വർഷ|രണ്ടു വർഷ|രണ്ടുവർഷ|24 മാസ')?'twoYears':
   has('six months|6 months|ആറ് മാസ|ആറുമാസ')?'sixMonths':has('12 months|year|വർഷം')?'year':
   has('this month|ഈ മാസ')?'month':has('yesterday|ഇന്നലെ')?'yesterday':has('today|ഇന്ന')?'today':'default';
  final limitMatch=RegExp(r'\btop\s+([0-9]{1,3})\b').firstMatch(s);
@@ -116,10 +129,11 @@ GymRequest? localGym(String input,GymRequest? previous){
 typedef GymRow=({String label,String value});
 class GymReport{
  final GymRequest request;
+ final GymBranch? branch;
  final String date,metric,reply,caption;
  final List<GymRow> rows;
  final List<int> bars;
  final int? amount;
- const GymReport(this.request,this.date,this.rows,this.metric,this.reply,this.caption,{this.bars=const [],this.amount});
+ const GymReport(this.request,this.date,this.rows,this.metric,this.reply,this.caption,{this.bars=const [],this.amount,this.branch});
 }
 abstract interface class GymData {GymReport report(GymRequest request,DateTime day);}

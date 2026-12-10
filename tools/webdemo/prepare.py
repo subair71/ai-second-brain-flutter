@@ -51,4 +51,4 @@ put('lib/application/gym_providers.dart', "import 'package:flutter_riverpod/flut
 copy('lib/main.dart')
 for name,path in {'browser.dart':'lib/data/browser.dart','providers.dart':'lib/application/providers.dart','index.html':'web/index.html','manifest.json':'web/manifest.json','bridge.js':'web/bridge.js'}.items():put(path,(src/name).read_text())
 
-put('lib/data/member_reminders.dart', "import 'member_portal.dart';\nFuture<void> scheduleClassReminder(MemberPortal m,String slot,String label)async{}\nFuture<void> cancelClassReminder(MemberPortal m,String slot)async{}\n")
+put('lib/data/member_reminders.dart', "import 'member_portal.dart';\nFuture<void> reminderPreference(MemberPortal m,String preference,bool on)async{}\nFuture<void> scheduleClassReminder(MemberPortal m,String slot,String label)async{}\nFuture<void> cancelClassReminder(MemberPortal m,String slot)async{}\n")

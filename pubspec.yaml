@@ -41,6 +41,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/type/Inter-OFL.txt
+    - assets/type/Playfair-OFL.txt
     - assets/member_catalog.json
     - assets/orb.png
     - assets/icons/
@@ -48,6 +50,15 @@ flutter:
     - assets/copyright
     - assets/Apache-2.0
   fonts:
+    - family: IronSerif
+      fonts:
+        - asset: assets/type/PlayfairDisplay_700Bold.ttf
+          weight: 700
+    - family: IronSans
+      fonts:
+        - asset: assets/type/Inter_400Regular.ttf
+        - asset: assets/type/Inter_700Bold.ttf
+          weight: 700
     - family: BrainSans
       fonts:
         - asset: assets/Regular.ttf

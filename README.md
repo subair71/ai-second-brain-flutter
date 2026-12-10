@@ -1,24 +1,47 @@
-# Bilvok Gym
+# Bilvok Gym · IronPulse
 
-A native Flutter gym workspace for owners. The dashboard, member directory, attendance, fees, classes, stock, reports and voice assistant open under the selected gym’s identity. The sample gym contains fictional records. New local and shared gyms start empty.
+A white-label Flutter gym app with a cream, black and gold member experience based on the supplied 29-screen IronPulse design. Playfair Display headings and Inter text are bundled for offline rendering.
 
-## Android
+## Try it
 
-Run `python3 tools/mobile.py` with the Flutter SDK, then `flutter test` and `flutter build apk --debug`. The Android workflow builds, verifies and uploads the installable APK. On first launch, choose a shared gym, a gym stored on this device or the sample. More → Switch gym returns to this choice.
+Open **Explore sample gym** on the first screen. Book a class or join its waitlist, log a workout set, record a measurement, add a meal, view a QR pass or simulate a purchase. Changes persist on that device. Profile → Personal details opens goal setup. The waveform near the top opens the member voice assistant. Sample voice uses a Gemini key on the device. Sample payments, messages, passes and rewards have no external effect.
 
-## Shared service
+**Owner workspace** opens the existing local or shared gym. Existing gym names, branches and logs keep their storage keys. The newer **Member operations** panel in a connected owner workspace reads real member accounts and INR receipts, scans short-lived passes and answers member messages. The existing owner desk uses its original AED ledger and Gulf business date. Member commerce uses INR and Indian business dates. The two ledgers are maintained separately.
 
-On a host with Dart, SQLite and this checkout’s package configuration, use a durable volume and set `GYM_DB` to the database path. Provision each gym separately:
+## Node.js backend
+
+Node 24 is the public API. SQLite stores tenant credentials, member data, idempotency keys and payment state. The private Dart command service preserves the existing owner API and its business validation. Both containers share a durable SQLite volume. Only the Node port is published, bound to loopback for an HTTPS reverse proxy.
 
 ```sh
-dart run server/gym.dart create "Atlas Fitness" "Main,North" 175C51
-dart run server/gym.dart
+docker compose up -d --build
+docker compose exec api node server/member.mjs create "Atlas Fitness" "Main,North"
+docker compose exec api node server/member.mjs catalog GYM_ID assets/member_catalog.json
 ```
 
-The create command prints a newly generated owner credential. Give it only to that gym's authorized owners. The service stores its hash and looks up the gym from the credential on every request. Clients cannot select a different tenant in a request body. The same gym key works on multiple owner devices. The service validates commands, serializes writes and rejects outdated revisions. Use the refresh action in the gym header to fetch another device's changes. Back up the SQLite database using SQLite's backup facilities.
+Replace GYM_ID with the returned gym ID. Give the separate owner secret only to authorized owners. Import a gym-reviewed catalog for live pricing, class times, inventory and trainers. The included catalog matches the sample. Catalog import does not add fictional member accounts. For a single-process member API, run `GYM_DB=/path/to/gyms.sqlite node server/member.mjs`. Connecting the legacy owner desk also requires `OWNER_CORE_URL` pointing to the private command service using that database.
 
-The service listens on loopback port 8792 by default. Terminate HTTPS at a reverse proxy forwarding `/v1/gym` to that listener. Enter the HTTPS origin and gym credential in **Connect to a shared gym**. Each gym supports one to three named branches. Business dates use Gulf Standard Time and amounts are in AED. All connected devices have owner access. Role previews are available only in the sample gym.
+Use a private writable volume. Restrict ingress to the HTTPS reverse proxy, apply per-IP request limits and configure SQLite online backups with restore drills. Set secret environment variables through the deployment secret store. Keep them out of the APK, source control and logs.
 
-## Voice
+| Setting | Purpose |
+|---|---|
+| SUPABASE_URL, SUPABASE_ANON_KEY | Verify signed-in identity with the project auth service |
+| RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET | Server-side membership and store checkout |
+| RAZORPAY_PLAN_IDS | Per-gym recurring plans, e.g. `{"GYM_ID":{"Gold":{"id":"plan_…","months":3,"cents":849600}}}`. The provider plan price, currency and cadence must match. |
+| GEMINI_API_KEY, GEMINI_MODEL | Live member voice processing. Model must accept audio and JSON responses. |
+| GYM_WEB_ORIGIN | Exact browser origin when hosting the web client separately |
 
-Open **Ask about your gym** or **Voice → Tap to speak**. Add a Gemini API key when prompted and allow microphone access. Voice shows the transcript, reads replies aloud, and listens again after a spoken answer. The repeat control switches to tap-to-talk. You can interrupt playback, discard a recording, end the session or type instead. Changes require confirmation. Spoken audio and AI requests go to Google. Manual gym forms and reports work without an AI key.
+Configure Supabase Phone/SMS, Google, Apple and email authentication in the selected project. Allow `com.bilvok.gym://login-callback` for native OAuth redirects. Register the external identity provider credentials and verify the callback on each supported device. Forward the raw Razorpay webhook body to `POST /v2/payments/webhook`. Subscribe to `payment_link.paid` and subscription lifecycle/charge events. The server grants paid access after a matching signed event. For delayed or ambiguous payment creation, reconcile the local order reference with the merchant dashboard before retrying.
+
+## Build and acceptance
+
+```sh
+python3 tools/mobile.py
+node --test test/*.mjs
+flutter analyze --no-fatal-warnings --no-fatal-infos
+flutter test
+flutter build apk --debug
+```
+
+For live member access pass the public build defines `GYM_SERVER=https://…`, `GYM_CODE=…`, `GYM_NAME=…`, `SUPABASE_URL=…` and `SUPABASE_ANON_KEY=…` using `--dart-define` for each. The default build supports offline member preview and manual owner connections. The Android workflow verifies the APK package ID, signature and checksum. Screen previews are rendered by the Flutter widget tests at phone width.
+
+Before a store release, configure the signed release flavor, real provider projects and HTTPS domain. Exercise OTP delivery and OAuth redirects, a test merchant capture/refund and recurring charge, QR scans, microphone permission, spoken replies and notification permissions on actual target devices. Live features require these external services. The member app supports manual step entry. HealthKit/Health Connect syncing and trainer video calls require additional integrations.

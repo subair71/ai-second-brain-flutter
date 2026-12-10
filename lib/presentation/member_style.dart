@@ -6,7 +6,7 @@ const ivory = Color(0xfffaf8f3),
     sand = Color(0xffebe4d7),
     taupe = Color(0xff726e65);
 TextStyle editorial(double size, {Color color = charcoal}) => TextStyle(
-  fontFamily: 'serif',
+  fontFamily: 'IronSerif',
   fontSize: size,
   fontWeight: FontWeight.w700,
   height: 1.15,
@@ -18,7 +18,7 @@ TextStyle detail([double size = 14, Color color = taupe]) =>
 ThemeData ironTheme([bool dark = false]) => ThemeData(
   useMaterial3: true,
   brightness: dark ? Brightness.dark : Brightness.light,
-  fontFamily: 'BrainSans',
+  fontFamily: 'IronSans',
   colorScheme: ColorScheme.fromSeed(
     seedColor: gold,
     brightness: dark ? Brightness.dark : Brightness.light,
@@ -47,7 +47,7 @@ ThemeData ironTheme([bool dark = false]) => ThemeData(
       minimumSize: const Size(40, 48),
       shape: const StadiumBorder(),
       textStyle: const TextStyle(
-        fontFamily: 'BrainSans',
+        fontFamily: 'IronSans',
         fontWeight: FontWeight.w600,
       ),
     ),
@@ -59,22 +59,20 @@ Widget surfaceCard(
   Color? color,
   Color? border,
 }) => Builder(
-  builder: (ctx) => Container(
+  builder: (ctx) => SizedBox(
     width: double.infinity,
-    padding: padding,
-    decoration: BoxDecoration(
+    child: Material(
+      elevation: 1,
+      shadowColor: charcoal.withValues(alpha: .12),
       color: color ?? Theme.of(ctx).colorScheme.surface,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: border ?? sand.withValues(alpha: .6)),
-      boxShadow: [
-        BoxShadow(
-          color: charcoal.withValues(alpha: .035),
-          blurRadius: 10,
-          offset: const Offset(0, 4),
-        ),
-      ],
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: border ?? sand.withValues(alpha: .6)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(padding: padding, child: child),
     ),
-    child: child,
   ),
 );
 Widget eyebrow(String text) => Padding(

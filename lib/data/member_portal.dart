@@ -133,7 +133,10 @@ class MemberPortal extends ChangeNotifier {
         'points': 1420,
         'challenge': true,
         'settings': {},
-        'bookings': {},
+        'bookings': {
+          'class|hiit|${fitnessDay(now.add(const Duration(days: 1)))}|19:30':
+              'Booked',
+        },
         'water': {today: 1750},
         'meals': [
           for (final m in items('meals').take(2)) {...m, 'day': today},
@@ -157,7 +160,10 @@ class MemberPortal extends ChangeNotifier {
             },
         ],
         'steps': 6812,
-        'sets': [],
+        'sets': [
+          {'name': 'Bench Press', 'day': past(3), 'kg': 80, 'reps': 5},
+          {'name': 'Barbell Back Squat', 'day': past(5), 'kg': 120, 'reps': 5},
+        ],
         'photos': [],
         'messages': [
           {

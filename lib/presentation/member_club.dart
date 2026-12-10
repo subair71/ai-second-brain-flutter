@@ -505,7 +505,7 @@ extension _ClubPages on _MemberView {
     final dayOffset = useState(page == 'Classes' ? 0 : 1),
         filter = useState('All'),
         ptTime = useState('07:00'),
-        remind = useState(true);
+        remind = useState(d['settings']?['classReminders']!=false);
     final chosenDay = args['day'] as String? ?? valueDay(dayOffset.value);
     Widget dates() => SingleChildScrollView(
       scrollDirection: Axis.horizontal,

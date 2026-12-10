@@ -34,9 +34,9 @@ export function service(db,env=process.env,call=fetch){
  const get=(g,u)=>{const r=one('SELECT * FROM members_v2 WHERE gym=? AND uid=?',g,u);if(!r)fail(404,'Member unavailable.');return {...r,doc:JSON.parse(r.doc)};};
  const save=(g,u,d)=>run('UPDATE members_v2 SET doc=?,version=version+1 WHERE gym=? AND uid=?',json(d),g,u);
  function onboard(g,u){const id=key().slice(0,12);run('INSERT OR IGNORE INTO members_v2(gym,uid,doc) VALUES(?,?,?)',g,u,json({id,name:'Member',goal:'Stay fit',bookings:{},invoices:[],attendance:[],settings:{},messages:[],tickets:[],metrics:[],sets:[],meals:[],water:{},points:0,cart:{},notifications:[],photos:[],plan:'',expires:'',pt:0}));}
- const occupancy=(g,id)=>rows(g).filter(r=>r.doc.bookings[id]==='Booked').length;
- const snapshot=(g,u)=>{const r=get(g,u), peers=rows(g);const sub=one('SELECT status FROM subscriptions_v2 WHERE gym=? AND uid=?',g,u);return {state:{...r.doc,autoRenew:sub?.status??'off'},revision:r.version,brand:JSON.parse(one('SELECT brand FROM gyms WHERE id=?',g).brand),catalog:catalog(g),crowd:peers.filter(p=>p.doc.attendance.some(a=>a.day===day()&&!a.out)).length,
- leaderboard:peers.filter(p=>p.doc.challenge).map(p=>({name:p.doc.name,points:p.doc.points})).sort((a,b)=>b.points-a.points).slice(0,10)};};
+ const occupancy=(g,id)=>one("SELECT COUNT(*) AS count FROM members_v2 m,json_each(m.doc,'$.bookings') b WHERE gym=? AND b.key=? AND b.value='Booked'",g,id).count;
+ const snapshot=(g,u)=>{const r=get(g,u);const sub=one('SELECT status FROM subscriptions_v2 WHERE gym=? AND uid=?',g,u);return {state:{...r.doc,autoRenew:sub?.status??'off'},revision:r.version,brand:JSON.parse(one('SELECT brand FROM gyms WHERE id=?',g).brand),catalog:catalog(g),crowd:one("SELECT COUNT(*) AS count FROM members_v2 m WHERE gym=? AND EXISTS(SELECT 1 FROM json_each(m.doc,'$.attendance') a WHERE json_extract(a.value,'$.day')=? AND json_extract(a.value,'$.out') IS NULL)",g,day()).count,
+ leaderboard:all("SELECT json_extract(doc,'$.name') AS name,json_extract(doc,'$.points') AS points FROM members_v2 WHERE gym=? AND json_extract(doc,'$.challenge')=1 ORDER BY points DESC LIMIT 10",g)};};
  function price(g,b){const c=catalog(g);
   if(b.kind==='plan'){const plan=c.plans.find(p=>p.name===b.item);if(!plan||![1,3,12].includes(b.months))fail(400,'Invalid plan.');
    const promo=b.coupon||'';if(promo&&promo!=='NEWYEAR10')fail(400,'Unknown coupon.');
@@ -61,7 +61,7 @@ export function service(db,env=process.env,call=fetch){
     const id=[pt?'pt':'class',pt?item.coach:item.id,b.day,time].join('|');
     if(op==='cancel'){if(!d.bookings[id]||dt-Date.now()<7200000)fail(400,'Cancellation closes two hours before the session.');
      const booked=d.bookings[id]==='Booked';delete d.bookings[id];if(pt&&booked)d.pt++;
-     if(!pt&&booked){const next=rows(g).filter(r=>r.doc.bookings[id]==='Waitlist').sort((a,b)=>(a.doc.queued?.[id]??0)-(b.doc.queued?.[id]??0))[0];if(next){next.doc.bookings[id]='Booked';save(g,next.uid,next.doc);}}
+     if(!pt&&booked){const next=rows(g).filter(r=>r.doc.bookings[id]==='Waitlist').sort((a,b)=>(a.doc.queued?.[id]??0)-(b.doc.queued?.[id]??0))[0];if(next){next.doc.bookings[id]='Booked';next.doc.notifications.unshift({title:'Waitlist cleared · '+id.split('|')[1],read:false});save(g,next.uid,next.doc);}}
     }else{if(d.expires<today||d.frozen)fail(403,'An active membership is required.');if(d.bookings[id])fail(409,'Already reserved.');
      const space=occupancy(g,id)<(pt?1:item.capacity);if(pt&&(!space||d.pt<=0))fail(409,'No available slot or PT credits.');
      d.bookings[id]=space?'Booked':'Waitlist';(d.queued??={})[id]=Date.now();if(pt)d.pt--;}break;}
@@ -123,12 +123,12 @@ export function service(db,env=process.env,call=fetch){
     if(o.status==='paid')return {ok:true};const d=get(o.gym,o.uid).doc,detail=JSON.parse(o.detail);
     if(detail.kind==='plan'){d.plan=detail.item;const start=Math.max(Date.now(),Date.parse(d.expires||'1970-01-01'));d.expires=day(start+30*detail.months*86400000);d.pt+=detail.item==='Gold'?2:detail.item==='Platinum'?12:0;d.frozen=false;
      if(d.referredBy&&!d.invoices.length){const f=get(o.gym,d.referredBy).doc;f.expires=day(Math.max(Date.now(),Date.parse(f.expires||'1970-01-01'))+15*86400000);save(o.gym,d.referredBy,f);}}
-    d.invoices.unshift({id:o.id,name:detail.item||'Store order',amount:o.cents/100,day:day()});save(o.gym,o.uid,d);run("UPDATE orders_v2 SET status='paid' WHERE id=?",o.id);return {ok:true};});
+    d.notifications.unshift({title:'Payment received · INR '+o.cents/100,read:false});d.invoices.unshift({id:o.id,name:detail.item||'Store order',amount:o.cents/100,day:day()});save(o.gym,o.uid,d);run("UPDATE orders_v2 SET status='paid' WHERE id=?",o.id);return {ok:true};});
   }
   if(path.startsWith('/v2/owner/')){
    const g=owner(req);
    if(path.endsWith('/members')&&req.method==='GET')return {members:rows(g).map(r=>({id:r.doc.id,name:r.doc.name,plan:r.doc.plan,messages:r.doc.messages,tickets:r.doc.tickets})),revenue:one("SELECT COALESCE(SUM(cents),0)/100.0 AS total FROM orders_v2 WHERE gym=? AND status='paid'",g).total};
-   if(path.endsWith('/reply')&&req.method==='POST'){const r=rows(g).find(x=>x.doc.id===body.member);if(!r)fail(404,'Member unavailable.');r.doc.messages.push({from:'Coach',text:string(body.text,2000),at:new Date().toISOString()});save(g,r.uid,r.doc);return {ok:true};}
+   if(path.endsWith('/reply')&&req.method==='POST'){const r=rows(g).find(x=>x.doc.id===body.member);if(!r)fail(404,'Member unavailable.');r.doc.notifications.unshift({title:'New message from your coach',read:false});r.doc.messages.push({from:'Coach',text:string(body.text,2000),at:new Date().toISOString()});save(g,r.uid,r.doc);return {ok:true};}
    if(path.endsWith('/scan')&&req.method==='POST')return transact(()=>{const h=digest(string(body.code));const p=one('SELECT * FROM passes_v2 WHERE hash=? AND gym=? AND expires>?',h,g,Date.now());if(!p){
      const guest=rows(g).find(r=>r.doc.guest?.code===body.code&&r.doc.guest.day===day()&&!r.doc.guest.used);
      if(!guest||guest.doc.frozen||guest.doc.expires<day())fail(400,'Expired or invalid gym pass.');

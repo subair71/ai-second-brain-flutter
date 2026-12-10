@@ -95,6 +95,10 @@ extension _AccountPages on _MemberView {
                   .split('|')[2]
                   .compareTo(b.key.toString().split('|')[2]),
             );
+      final slot = booked.firstOrNull?.key.toString().split('|');
+      final session = slot == null
+          ? null
+          : m.items('classes').where((v) => v['id'] == slot[1]).firstOrNull;
       return [
         heroPanel(
           Row(
@@ -171,11 +175,11 @@ extension _AccountPages on _MemberView {
           actionRow(
             booked.isEmpty
                 ? 'Find your next class'
-                : booked.first.key.toString().split('|')[1],
+                : session?['name'] ?? slot![1],
             () => open('Classes'),
             sub: booked.isEmpty
                 ? 'See the schedule'
-                : booked.first.value.toString(),
+                : '${slot![2]} · ${slot[3]} · ${booked.first.value}',
           ),
         ),
         surfaceCard(
@@ -308,10 +312,10 @@ extension _AccountPages on _MemberView {
             SwitchListTile(
               title: Text(p.$2),
               value: settings[p.$1] == true,
-              onChanged: (v) => memberTry(
-                ctx,
-                () => act('settings', {'field': p.$1, 'value': v}),
-              ),
+              onChanged: (v) => memberTry(ctx, () async {
+                await reminderPreference(m, p.$1, v);
+                await act('settings', {'field': p.$1, 'value': v});
+              }),
             ),
             padding: EdgeInsets.zero,
           ),

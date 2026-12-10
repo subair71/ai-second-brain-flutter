@@ -23,6 +23,16 @@ void main() {
       ..addFont(rootBundle.load('assets/Regular.ttf'))
       ..addFont(rootBundle.load('assets/Semibold.ttf'));
     await loader.load();
+    for (final pair in [
+      ('IronSerif', ['PlayfairDisplay_700Bold.ttf']),
+      ('IronSans', ['Inter_400Regular.ttf', 'Inter_700Bold.ttf']),
+    ]) {
+      final font = FontLoader(pair.$1);
+      for (final file in pair.$2) {
+        font.addFont(rootBundle.load('assets/type/$file'));
+      }
+      await font.load();
+    }
     final model = MemberPortal(true);
     await model.open();
     for (final screen in [

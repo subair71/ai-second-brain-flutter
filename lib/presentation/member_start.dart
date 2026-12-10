@@ -135,7 +135,13 @@ class MemberStart extends HookWidget {
             children: [
               const _Monogram(),
               gap(),
-              Text('IronPulse', style: editorial(40)),
+              Text(
+                const String.fromEnvironment(
+                  'GYM_NAME',
+                  defaultValue: 'IronPulse',
+                ),
+                style: editorial(40),
+              ),
               Text(
                 'P R E M I U M   F I T N E S S   C L U B',
                 style: detail(10),

@@ -27,6 +27,7 @@ void main() {
       ..addFont(rootBundle.load('assets/Semibold.ttf'));
     await loader.load();
     for (final pair in [
+      ('IronMalayalam', ['NotoSansMalayalam-Regular.ttf']),
       ('IronSerif', ['PlayfairDisplay_700Bold.ttf']),
       ('IronSans', ['Inter_400Regular.ttf', 'Inter_700Bold.ttf']),
     ]) {

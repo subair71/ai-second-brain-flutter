@@ -60,21 +60,25 @@ class MemberPage extends HookConsumerWidget {
                       children: [
                         const CircleAvatar(radius: 14, backgroundColor: gold),
                         wide(10),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              ml ? 'സ്വാഗതം' : 'Welcome back',
-                              style: detail(11),
-                            ),
-                            Text(
-                              '${model.data['name']} 👋',
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                ml ? 'സ്വാഗതം' : 'Welcome back',
+                                style: detail(11),
                               ),
-                            ),
-                          ],
+                              Text(
+                                '${model.data['name']}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     )
@@ -273,20 +277,21 @@ class _MemberView {
   bool get dark => Theme.of(ctx).brightness == Brightness.dark;
   String tr(String en, String ml) =>
       d['settings']?['language'] == 'മലയാളം' ? ml : en;
+  String label(String s) => tr(s, memberMalayalam[s.toLowerCase()] ?? s);
   Widget h(String s) =>
-      Text(s, style: editorial(30, color: dark ? white : charcoal));
+      Text(label(s), style: editorial(30, color: dark ? white : charcoal));
   Widget note(String s) =>
       Text(s, style: detail(13, dark ? Colors.white70 : taupe));
-  Widget btn(String label, FutureOr<void> Function() fn) => FilledButton(
+  Widget btn(String caption, FutureOr<void> Function() fn) => FilledButton(
     onPressed: m.busy
         ? null
         : () => memberTry(ctx, () async {
             await fn();
           }),
-    child: Text(label),
+    child: Text(label(caption)),
   );
   Widget row(String name, String dest, {String sub = '', IconData? icon}) =>
-      actionRow(name, () => open(dest), sub: sub, iconData: icon);
+      actionRow(label(name), () => open(dest), sub: sub, iconData: icon);
   Future<void> act(String op, [MemberJson a = const {}]) => m.change(op, a);
   Future<bool> confirm(String title, String body) async =>
       await showDialog<bool>(

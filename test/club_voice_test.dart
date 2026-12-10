@@ -13,7 +13,7 @@ import 'package:second_brain/data/device.dart';
 import 'package:second_brain/data/gym_output.dart';
 import 'package:second_brain/domain/club.dart';
 import 'package:second_brain/domain/models.dart';
-import 'package:second_brain/presentation/app.dart';
+import 'package:second_brain/presentation/gym_app.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Capture extends Device {

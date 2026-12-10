@@ -1,4 +1,4 @@
-part of 'app.dart';
+part of 'gym_app.dart';
 
 enum VoicePhase { ready, opening, listening, processing, speaking, failed }
 
@@ -13,6 +13,8 @@ class VoiceSessionView extends StatelessWidget {
     required this.reply,
     required this.error,
     required this.review,
+    this.handsFree=false,
+    this.onToggleHandsFree,
     required this.speakReplies,
     required this.onClose,
     required this.onMic,
@@ -29,7 +31,8 @@ class VoiceSessionView extends StatelessWidget {
   final int seconds;
   final double level;
   final ({String title, String reference, String details})? review;
-  final bool speakReplies;
+  final bool speakReplies,handsFree;
+  final VoidCallback? onToggleHandsFree;
   final VoidCallback onClose, onMic, onDiscard, onInterrupt, onToggleSpeaker;
   final VoidCallback onConfirm, onCancelReview;
   final VoidCallback? onReport;
@@ -69,6 +72,11 @@ class VoiceSessionView extends StatelessWidget {
           center: true,
           color: _foreground,
         ),
+      ),
+      if(onToggleHandsFree!=null)IconButton(
+        tooltip:handsFree?'Switch to tap-to-talk':'Enable hands-free follow-ups',
+        onPressed:onToggleHandsFree,
+        icon:Icon(Icons.repeat_rounded,color:handsFree?_accent:_secondary),
       ),
       IconButton(
         tooltip: speakReplies ? 'Mute spoken replies' : 'Enable spoken replies',
@@ -180,7 +188,7 @@ class VoiceSessionView extends StatelessWidget {
           const SizedBox(height: 10),
         ],
         if (reply.isNotEmpty) ...[
-          _caption('Bilvok', reply),
+          _caption('Assistant', reply),
           if (onReport != null && canDecide && proposal == null)
             Align(
               alignment: Alignment.centerLeft,

@@ -17,7 +17,7 @@ if 'android.permission.RECORD_AUDIO' not in manifest.read_text():
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
     <application android:allowBackup="false"''')
- manifest.write_text(manifest.read_text().replace('android:label="second_brain"','android:label="Bilvok AI Voice"'))
+ manifest.write_text(manifest.read_text().replace('android:label="second_brain"','android:label="Bilvok Gym"'))
 activity=next(main.rglob('MainActivity.kt'))
 activity.write_text(activity.read_text().replace('FlutterActivity','FlutterFragmentActivity'))
 for style in (main/'res').rglob('styles.xml'):
@@ -28,7 +28,7 @@ if gradle.exists() and 'androidx.appcompat:appcompat' not in gradle.read_text():
  gradle.write_text(gradle.read_text().replace('minSdk = flutter.minSdkVersion','minSdk = maxOf(24, flutter.minSdkVersion)')+'\ndependencies { implementation("androidx.appcompat:appcompat:1.7.0") }\n')
 info=root/'ios/Runner/Info.plist'
 data=plistlib.loads(info.read_bytes())
-data.update(CFBundleDisplayName='Second Brain',NSMicrophoneUsageDescription='Record a voice memory for review.',NSFaceIDUsageDescription='Unlock your saved memories on launch.',NSPhotoLibraryUsageDescription='Select an image to analyse.')
+data.update(CFBundleDisplayName='Bilvok Gym',NSMicrophoneUsageDescription='Speak with your gym assistant.',NSFaceIDUsageDescription='Unlock your gym workspace.',NSPhotoLibraryUsageDescription='Select a gym member photo.')
 info.write_bytes(plistlib.dumps(data))
 if 'ScheduledNotificationReceiver' not in manifest.read_text():
  replace(manifest,'<application','<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application')
@@ -53,8 +53,8 @@ subprocess.run(['flutter','pub','get'],cwd=root,check=True)
 
 
 # CI debug signing keys rotate. Keep the original workspace installed alongside the demo.
-if 'applicationIdSuffix = ".business.v080"' not in gradle.read_text():
- replace(gradle,'defaultConfig {','defaultConfig {\n        applicationIdSuffix = ".business.v080"')
+if 'applicationIdSuffix = ".gym"' not in gradle.read_text():
+ replace(gradle,'defaultConfig {','defaultConfig {\n        applicationIdSuffix = ".gym"')
 
 # The pinned SQLite plugin's API 32 target predates Flutter's AndroidX dependencies.
 # Only change the project-local copy. Leave the shared pub cache untouched.

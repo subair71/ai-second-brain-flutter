@@ -1,4 +1,4 @@
-part of 'app.dart';
+part of 'gym_app.dart';
 
 const clubSections=<String,String>{
  'Membership':'Members|Add member|Profiles|Pass|Edit name|Edit phone|Add photo|Add document|Documents|Emergency contact|Set birthday|Change plan|Freeze|Unfreeze|Renew|Transfer|Link family|Family memberships|Enable cross-branch|Disable cross-branch|Guest pass|Trial pass|Guest passes|Trial passes|Signups|Plans|Expiry|Expired|Frozen|Renewals',
@@ -20,21 +20,26 @@ const localeNav={
 };
 String cleanError(Object e)=>e.toString().replaceFirst('FormatException: ','').replaceFirst('Exception: ','');
 class ClubPage extends HookConsumerWidget{
- const ClubPage({super.key});
+ final Future<void> Function()? onSwitch;
+ const ClubPage({super.key,this.onSwitch});
  @override Widget build(BuildContext context,WidgetRef ref){
    final club=ref.watch(clubProvider);
-   return club.when(data:(v)=>ClubShell(v),loading:()=>const Scaffold(body:Center(child:CircularProgressIndicator())),error:(e,_)=>frame([top('Pulse Fitness'),small('Unable to load your saved demo. ${cleanError(e)}'),button('Retry',()=>ref.invalidate(clubProvider))]));
+   return club.when(data:(v)=>ClubShell(v,key:ValueKey(v.tenantId),onSwitch:onSwitch),loading:()=>const Scaffold(body:Center(child:CircularProgressIndicator())),error:(e,_)=>Scaffold(body:SafeArea(child:ListView(padding:const EdgeInsets.all(24),children:[title('Gym workspace'),small('Unable to load your gym. ${cleanError(e)}'),button('Retry',()=>ref.invalidate(clubProvider)),if(onSwitch!=null)action('Switch gym',onSwitch!)]))));
  }
 }
 class ClubShell extends HookConsumerWidget{
  final Club db;
- const ClubShell(this.db,{super.key});
+ final Future<void> Function()? onSwitch;
+ const ClubShell(this.db,{super.key,this.onSwitch});
  @override Widget build(BuildContext context,WidgetRef ref){
-  final tab=useState(0),branch=useState(0),role=useState('Owner'),lang=useState('English'),nightMode=useState(false);
+  final branches=db.branches,brand=Color(db.brandColor);
+  final tab=useState(0),branch=useState(branches.length==2?1:0),role=useState('Owner'),lang=useState('English'),nightMode=useState(false);
   final query=useTextEditingController(),input=useTextEditingController(),filter=useState('');
   final memberQueue=useState('Members');
   void resetMemberSearch(){query.clear();filter.value='';memberQueue.value='Members';}
   final busy=useState(false),mic=useState(false),speech=useState(true);
+  final handsFree=useState(true);
+  final startNext=useRef<Future<void> Function()?>(null);
   final lastBrief=useRef('');
   final previous=useRef<RowData?>(null),draft=useState<RowData?>(null),timer=useRef<Timer?>(null);
   final output = useState('');
@@ -54,7 +59,7 @@ class ClubShell extends HookConsumerWidget{
   final nav=localeNav[lang.value]!;
 
   final dk=nightMode.value;
-  final bg=dk?const Color(0xff101322):const Color(0xfff4f5fb),fg=dk?white:ink,surface=dk?const Color(0xff20243b):white,accentColor=dk?const Color(0xffb5a1ff):purple;
+  final bg=dk?const Color(0xff101322):const Color(0xfff4f5fb),fg=dk?white:ink,surface=dk?const Color(0xff20243b):white,accentColor=dk?Color.lerp(brand,white,.6)!:brand;
   Widget text(String v,{double size=14,bool bold=false,Color? color})=>Text(v,style:TextStyle(fontFamily:'BrainSans',fontSize:size,fontWeight:bold?FontWeight.w600:FontWeight.w400,color:color??fg));
   Widget panel(Widget w)=>Material(color:surface,borderRadius:BorderRadius.circular(22),clipBehavior:Clip.antiAlias,child:Padding(padding:const EdgeInsets.all(16),child:w));
   Widget heading(String v)=>Padding(padding:const EdgeInsets.only(top:20,bottom:10),child:text(v,size:18,bold:true));
@@ -126,6 +131,12 @@ class ClubShell extends HookConsumerWidget{
         phase.value = VoicePhase.speaking;
       }
       await speaker.speakLocale(translated, {'English':'en-IN','മലയാളം':'ml-IN','العربية':'ar-AE','हिन्दी':'hi-IN'}[locale]!);
+      if(valid() && voice && handsFree.value){
+        reading.value=false;
+        phase.value=VoicePhase.ready;
+        final next=startNext.value;
+        if(next!=null)unawaited(next());
+      }
     } catch (_) {
       if (valid()) {
         if (voice) voiceError.value = 'Audio playback is unavailable. Your reply is shown here.';
@@ -134,7 +145,7 @@ class ClubShell extends HookConsumerWidget{
     } finally {
       if (valid()) {
         reading.value=false;
-        if (voice) phase.value = VoicePhase.ready;
+        if (voice && phase.value==VoicePhase.speaking) phase.value = VoicePhase.ready;
       }
     }
   }
@@ -153,16 +164,16 @@ class ClubShell extends HookConsumerWidget{
       final group=rows.skip(k).take(18).toList();
       if(k%72==0)await Future<void>.delayed(Duration.zero);
       doc.addPage(pw.Page(pageFormat:PdfPageFormat.a4,build:(_)=>pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
-       pw.Text('PULSE FITNESS    /    DEMO    /    ${branches[branchId]}'),pw.SizedBox(height:16),
+       pw.Text('${basic(db.gymName)}    /    ${branches[branchId]}'),pw.SizedBox(height:16),
        pw.Text(basic(report.title),style:pw.TextStyle(fontSize:24,fontWeight:pw.FontWeight.bold)),
        pw.Text(basic('$date   -   ${report.summary}')),pw.SizedBox(height:16),
-       if(pass!=0)pw.BarcodeWidget(barcode:pw.Barcode.qrCode(),data:'PULSE-DEMO-$pass-${db.members[pass]!["expires"]}',width:145,height:145),
+       if(pass!=0)pw.BarcodeWidget(barcode:pw.Barcode.qrCode(),data:'${db.tenantId}-$pass-${db.members[pass]!["expires"]}',width:145,height:145),
        for(final line in group)pw.Padding(padding:const pw.EdgeInsets.symmetric(vertical:5),child:pw.Text(basic(line),maxLines:2,style:const pw.TextStyle(fontSize:10))),
-       pw.Spacer(),pw.Text('Fictional data only   /   Page ${k~/18+1}')
+       pw.Spacer(),pw.Text('${basic(db.gymName)}   /   Page ${k~/18+1}')
       ])));
     }
     final bytes=await doc.save();
-    if(context.mounted&&await device.saveFile(Attachment('Pulse-${report.title.replaceAll(" ","-")}-${db.dt}.pdf','application/pdf',bytes)))say('PDF ready');
+    if(context.mounted&&await device.saveFile(Attachment('Gym-${report.title.replaceAll(" ","-")}-${db.dt}.pdf','application/pdf',bytes)))say('PDF ready');
   }
   Future<void> reportPage(ClubReport report,int dest,String date,bool pdf,{int pass=0})async{
     final peak=report.chart.fold<int>(1,(a,v)=>math.max(a,v.abs()));
@@ -172,7 +183,7 @@ class ClubShell extends HookConsumerWidget{
      body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:680),child:Column(children:[
       Expanded(child:ListView.builder(padding:const EdgeInsets.all(18),itemCount:1+report.lines.length,itemBuilder:(_,i){
        if(i==0)return panel(col([text('${branches[dest]}   /   $date',color:accentColor),gap(8),text(report.summary,bold:true,size:23),
-        if(pass!=0)...[gap(),Center(child:QrImageView(backgroundColor:white,data:'PULSE-DEMO-$pass-${db.members[pass]!["expires"]}',size:176))],
+        if(pass!=0)...[gap(),Center(child:QrImageView(backgroundColor:white,data:'${db.tenantId}-$pass-${db.members[pass]!["expires"]}',size:176))],
         if(report.lines.isEmpty)text('No matching records.')])); 
        final line=report.lines[i-1];
        return Padding(padding:const EdgeInsets.only(top:7),child:panel(col([text(line),if(i<=report.chart.length)...[gap(9),LinearProgressIndicator(value:report.chart[i-1].abs()/peak,color:report.chart[i-1]<0?red:purple,minHeight:6)]])));
@@ -191,7 +202,7 @@ class ClubShell extends HookConsumerWidget{
     draft.value=null;input.clear();previous.value=null;
     output.value=yes?'Saved · ${a["op"]} · ${branches[numOf(a["branch"])]}':'Cancelled. No changes made.';
     if(yes&&a['op']=='Add member')output.value+=' · #${db.members.length+1}';
-    addTurn('Bilvok', output.value);
+    addTurn(db.gymName, output.value);
     if (voice && !currentVoice(id)) return;
     reply.value = output.value;
     if (voice) phase.value = VoicePhase.ready;
@@ -203,7 +214,7 @@ class ClubShell extends HookConsumerWidget{
     final op=a['op'].toString();
     if(a['member']!=null&&numOf(a['member'])==0&&RegExp(r'^#?0+$').hasMatch(a['member'].toString()))a.remove('member');
     int dest=numOf(a['branch']??b);
-    ensure(dest>=0&&dest<4,'Select a branch.');
+    ensure(dest>=0&&dest<branches.length,'Select a branch.');
     if(r!='Owner')ensure(dest==b,'This demo role is scoped to the selected branch.');
     if(a['branch']==null)dest=b;
     if(op=='Dashboard'||op=='Select branch'){if(fullVoice.value)endSession();branch.value=dest;tab.value=0;clear();return;}
@@ -219,7 +230,7 @@ class ClubShell extends HookConsumerWidget{
     }
     if(writes.containsKey(op)){
       if(dest==0&&a['member']!=null)dest=numOf(db.members[numOf(a['member'])]?['branch']);
-      ensure(dest!=0,'Select Marina, Deira or Jumeirah for this change.');
+      ensure(dest!=0,'Select a branch for this change.');
       final payload=<String,dynamic>{'op':op,'branch':dest,'review':DateTime.now().millisecondsSinceEpoch};
       for(final k in writes[op]!.split(' ').where((k)=>k.isNotEmpty)){
        if(['product','class','trainer','staff'].contains(k)&&a[k]!=null&&numOf(a[k])==0){
@@ -228,7 +239,7 @@ class ClubShell extends HookConsumerWidget{
         ensure(hits.length==1,'Give the $k ID.');a[k]=hits.single['id'];
        }
        if(k=='method')a[k]??='Desk';
-       if(k=='destination'&&numOf(a[k])>0&&numOf(a[k])<=3)a[k]=branches[numOf(a[k])];
+       if(k=='destination'&&numOf(a[k])>0&&numOf(a[k])<branches.length)a[k]=branches[numOf(a[k])];
        ensure(a[k]!=null&&a[k].toString().trim().isNotEmpty,'Please include $k for $op.');
        payload[k]=a[k].toString().trim();
       }
@@ -237,7 +248,7 @@ class ClubShell extends HookConsumerWidget{
         if(!context.mounted||(voice&&!currentVoice(sessionId)))return;
         if(file==null){if(voice)phase.value=VoicePhase.ready;return;}
         final f=file.files.single;
-        ensure(f.bytes!=null&&f.size<=300000,'Choose a demo file under 300 KB.');
+        ensure(f.bytes!=null&&f.size<=300000,'Choose a file under 300 KB.');
         payload['data']=base64Encode(f.bytes!);payload['file']=f.name;
       }
       final check=Club.copy(db,ref.read(clubProvider.notifier).clock());
@@ -267,7 +278,7 @@ class ClubShell extends HookConsumerWidget{
     latest.value = (report: result, branch: dest, date: date, pass: pass);
     output.value = '$op · ${result.summary}';
     reply.value = [output.value, ...result.lines.take(2)].join('\n');
-    addTurn('Bilvok', reply.value);
+    addTurn(db.gymName, reply.value);
     if (voice) {
       if (pdf) await save(result, dest, date, pass: pass);
       if (!currentVoice(sessionId)) return;
@@ -381,6 +392,7 @@ class ClubShell extends HookConsumerWidget{
       if (currentVoice(id)) voiceFailure(e);
     }
   }
+  startNext.value=record;
   Future<void> discardRecording() async {
     final capture = owner.value, id = session.value;
     if (capture == null || phase.value != VoicePhase.listening) return;
@@ -415,13 +427,13 @@ class ClubShell extends HookConsumerWidget{
     final options=<String,List<String>>{'method':['Desk','QR','RFID','Biometric'],'destination':branches.skip(1).toList(),'audience':['All','Absent','Birthday','Renewal','Dues'],'plan':['Basic','Plus','Family'],'period':periods};
     final defaultPeriod=['Monthly trend','Invoices','Invoice PDF','Forecast','Attendance forecast'].contains(op)?'24 months':moneyReports.contains(op)?'This month':'Today';
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(scrollable:true,title:Text(op),content:SizedBox(width:370,child:col([
-     if(!report&&b==0&&dest==0)DropdownButtonFormField<int>(decoration:const InputDecoration(labelText:'Branch'),items:[for(int i=1;i<=3;i++)DropdownMenuItem(value:i,child:Text(branches[i]))],onChanged:(v)=>draftFields['branch']=v)
+     if(!report&&b==0&&dest==0)DropdownButtonFormField<int>(decoration:const InputDecoration(labelText:'Branch'),items:[for(int i=1;i<branches.length;i++)DropdownMenuItem(value:i,child:Text(branches[i]))],onChanged:(v)=>draftFields['branch']=v)
      else Text(branches[dest]),
      if(member!=null)Text(db.label(db.members[member]!)),
      for(final k in [...fields,if(report)'period'])if(!draftFields.containsKey(k))
       if(options.containsKey(k))DropdownButtonFormField<String>(decoration:InputDecoration(labelText:k),value:draftFields[k]=k=='period'?defaultPeriod:options[k]!.first,items:[for(final v in options[k]!)DropdownMenuItem(value:v,child:Text(v))],onChanged:(v)=>draftFields[k]=v)
       else TextFormField(decoration:InputDecoration(labelText:switch(k){'date'=>'Date (YYYY-MM-DD)','time'=>'Time (HH:mm)','amount'=>'Amount in AED','member'||'staff'||'class'||'trainer'||'invoice'||'product'=>'$k ID',_=>k}),onChanged:(v)=>draftFields[k]=v),
-     gap(12),small('Demo records only. No money or messages are sent.'),
+     gap(12),small('Review the details before saving.'),
     ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(report?'View report':'Review'))]));
     if(ok==true&&context.mounted)await execute(draftFields);
   }
@@ -432,7 +444,7 @@ class ClubShell extends HookConsumerWidget{
     final id=m['id'] as int;
     showModalBottomSheet<void>(context:context,isScrollControlled:true,backgroundColor:surface,builder:(ctx)=>SafeArea(child:SingleChildScrollView(padding:const EdgeInsets.all(20),child:col([
      text(db.label(m),size:21,bold:true),gap(8),text('${branches[m["branch"]]} · ${m["plan"]} · ${db.status(m)}'),gap(6),text('${m["phone"]} · ${db.trainerName(m)}'),text('Until ${m["expires"]}${db.can(r,'Dues')?' · AED ${m["due"]} due':''}'),gap(),
-     Center(child:QrImageView(backgroundColor:white,data:'PULSE-DEMO-$id-${m["expires"]}',size:145)),gap(),
+     Center(child:QrImageView(backgroundColor:white,data:'${db.tenantId}-$id-${m["expires"]}',size:145)),gap(),
      Wrap(spacing:7,runSpacing:7,children:[for(final op in ['Pass','Profiles','Attendance','Check in','Check out','Record payment','Renew','Freeze','Unfreeze','Assign trainer','Edit name','Edit phone','Transfer','Add photo','Add document','Book class','Record progress','Opt in','Opt out','Draft reminder'])if(db.can(r,op))ActionChip(label:Text(op),onPressed:(){Navigator.pop(ctx);launch(op,id);})]),
      for(final v in db.records.where((v)=>v['kind']=='Documents'&&v['member']==id))TextButton(onPressed:()=>guard(()async{await device.saveFile(Attachment(v['file'],v['file'].toString().endsWith('.pdf')?'application/pdf':'image/jpeg',base64Decode(v['data'])));}),child:Text('Download ${v["file"]}')),
     ]))));
@@ -445,7 +457,7 @@ class ClubShell extends HookConsumerWidget{
      if(clubDate(stamp)!=db.dt){clear();ref.invalidate(clubProvider);return;}
      final time=hh(stamp.hour*60+stamp.minute);
      if(r!='Owner')return;
-     for(int j=1;j<=3;j++){
+     for(int j=1;j<branches.length;j++){
       if(time.compareTo(db.checkout[j])>=0&&db.occupied(j)>0){
        await guard(()=>controller.commit({'op':'Close open visits','branch':j,'clock':time},'Owner',db));
        return;
@@ -487,9 +499,10 @@ class ClubShell extends HookConsumerWidget{
     return PopScope(canPop: false, onPopInvokedWithResult: (popped, _) { if (!popped) endSession(); },
       child: ValueListenableBuilder<double>(valueListenable: volume,
         builder: (_, power, __) => VoiceSessionView(
-          title: 'Pulse Fitness · ${branches[b]}', phase: phase.value, seconds: seconds.value,
+          title: '${db.gymName} · ${branches[b]}', phase: phase.value, seconds: seconds.value,
           level: power, transcript: transcript.value, reply: reply.value, error: voiceError.value,
           review: open == null ? null : (title: '${open['op']}', reference: output.value, details: details ?? ''),
+          handsFree:handsFree.value,onToggleHandsFree:()=>handsFree.value=!handsFree.value,
           speakReplies: speech.value, onClose: endSession, onMic: record, onDiscard: discardRecording,
           onInterrupt: interrupt, onToggleSpeaker: () {
             speech.value = !speech.value;
@@ -511,8 +524,8 @@ class ClubShell extends HookConsumerWidget{
   Widget short(String op)=>ListTile(contentPadding:EdgeInsets.zero,title:text(op,bold:true),trailing:Icon(Icons.arrow_forward_ios_rounded,size:14,color:fg),onTap:()=>launch(op));
   final tiles=<Widget>[
     if(tab.value==0)...[
-      Container(padding:const EdgeInsets.all(21),decoration:BoxDecoration(borderRadius:BorderRadius.circular(25),gradient:const LinearGradient(colors:[Color(0xff171534),Color(0xff5233bb)])),child:col([
-       txt('PULSE FITNESS   /   DUBAI',size:11,color:white,spacing:1.6,bold:true),gap(14),
+      Container(padding:const EdgeInsets.all(21),decoration:BoxDecoration(borderRadius:BorderRadius.circular(25),gradient:LinearGradient(colors:[Color.lerp(brand,Colors.black,.70)!,Color.lerp(brand,Colors.black,.26)!])),child:col([
+       txt(db.demo?'PULSE FITNESS   /   SAMPLE GYM':db.gymName.toUpperCase(),size:11,color:white,spacing:1.6,bold:true),gap(14),
        txt('${selected.length} members',size:30,bold:true,color:white),gap(6),
        txt('$inside inside now  ·  $renew expiring in 7 days',color:white),gap(16),
        button('Ask about your gym',(){
@@ -522,7 +535,7 @@ class ClubShell extends HookConsumerWidget{
       ])),gap(12),
       Row(children:[stat('Inside','$inside','Inside now',Icons.login_rounded),wide(8),stat('Renewals','$renew','Expiry',Icons.today_rounded),if(r!='Trainer')...[wide(8),stat('Due · AED','$due','Dues',Icons.wallet_outlined)]]),
       heading('Quick actions'),Wrap(spacing:7,runSpacing:7,children:[for(final op in ['Add member','Check in','Check out','Record payment','Classes','Pass','Comparison','Briefing'])if(db.can(r,op))task(op)]),
-      if(r=='Owner')...[heading('Branch overview'),panel(col([for(int j=1;j<=3;j++)if(b==0||b==j)...[
+      if(r=='Owner')...[heading('Branch overview'),panel(col([for(int j=1;j<branches.length;j++)if(b==0||b==j)...[
        between(text(branches[j],bold:true),text('${db.occupied(j)} / ${db.capacity[j]}')),gap(8),LinearProgressIndicator(value:(db.occupied(j)/db.capacity[j]).clamp(0.0,1.0),minHeight:7,borderRadius:BorderRadius.circular(8)),gap(12),
        text('Briefing ${db.brief[j]} · Close ${db.checkout[j]} · VAT ${db.vat[j]}%',size:12),gap()
       ]]))],
@@ -532,7 +545,7 @@ class ClubShell extends HookConsumerWidget{
       TextField(
         controller:query,
         decoration:InputDecoration(
-          prefixIcon:const Icon(Icons.search),labelText:'Find a member',hintText:'Name, phone, trainer or #105',
+          prefixIcon:const Icon(Icons.search),labelText:'Find a member',hintText:'Name, phone, trainer or member ID',
           suffixIcon:filter.value.isEmpty?null:IconButton(
             tooltip:'Clear member search',icon:const Icon(Icons.clear),
             onPressed:(){query.clear();filter.value='';},
@@ -555,7 +568,7 @@ class ClubShell extends HookConsumerWidget{
       ])),
     ]else if(tab.value==2)...[
       if (open == null) ...[
-        panel(col([Row(children:[Icon(Icons.graphic_eq_rounded,color:accentColor),wide(8),Expanded(child:text('Pulse voice',bold:true,size:22))]),gap(8),
+        panel(col([Row(children:[Icon(Icons.graphic_eq_rounded,color:accentColor),wide(8),Expanded(child:text('Gym voice',bold:true,size:22))]),gap(8),
           text('Ask about ${branches[b].toLowerCase()}, or review a change before saving.'),gap(14),
           if (voiceEnabled) button('Tap to speak',record,icon:'Mic') else text('Voice is off in AI preferences. Type a question below.',size:13) ])),
       ] else ...[
@@ -568,23 +581,24 @@ class ClubShell extends HookConsumerWidget{
       if (open==null && history.value.isNotEmpty)...[
         heading('Conversation'),
         for (final turn in history.value) Padding(padding:const EdgeInsets.only(bottom:8),child:panel(col([text(turn.who,color:accentColor,bold:true,size:12),gap(4),text(turn.words)]))),
-      ] else if (open==null)...[heading('Try a question'),for(final line in ['Compare profits across branches this month','Show member 105’s check-ins for 24 months','Renew member 105 for 3 months','Show low stock at Marina','Book class 1 for member 105'])ListTile(contentPadding:EdgeInsets.zero,title:text(line),trailing:Icon(Icons.north_west,color:accentColor),onTap:()=>input.text=line)],
-      if (voiceEnabled) text('Audio goes to Gemini after you pause, tap send, or reach 30 seconds. Use demo records only.',size:12),
+      ] else if (open==null)...[heading('Try a question'),for(final line in ['Who is inside now?','Which memberships expire this week?','Show this month’s collections'])ListTile(contentPadding:EdgeInsets.zero,title:text(line),trailing:Icon(Icons.north_west,color:accentColor),onTap:()=>input.text=line)],
+      if (voiceEnabled) text('Audio goes to Gemini after you pause, tap send, or reach 30 seconds.',size:12),
     ]else if(tab.value==3)...[heading('Finance · AED'),group('Money'),heading('Products & inventory'),group('Store')]
     else ...[
       heading('Preferences'),panel(col([
        SwitchListTile(contentPadding:EdgeInsets.zero,title:text('Dark mode'),value:dk,onChanged:(v)=>nightMode.value=v),
        DropdownButtonFormField<String>(value:lang.value,decoration:const InputDecoration(labelText:'Voice & navigation'),items:[for(final v in localeNav.keys)DropdownMenuItem(value:v,child:Text(v))],onChanged:(v)=>lang.value=v!),
-       DropdownButtonFormField<String>(value:r,decoration:const InputDecoration(labelText:'Preview role · sample only'),items:[for(final v in roles)DropdownMenuItem(value:v,child:Text(v))],onChanged:(v){clear();role.value=v!;branch.value=v=='Owner'?0:1;tab.value=0;}),
-       gap(8),text('Trainer #1 · Member #105. Role previews are for demonstrations.',size:12)
+       if(db.demo)DropdownButtonFormField<String>(value:r,decoration:const InputDecoration(labelText:'Preview role · sample only'),items:[for(final v in roles)DropdownMenuItem(value:v,child:Text(v))],onChanged:(v){clear();role.value=v!;branch.value=v=='Owner'?0:1;tab.value=0;}),
+       if(onSwitch!=null)ListTile(leading:const Icon(Icons.swap_horiz),title:const Text('Switch gym'),onTap:onSwitch),
+       if(db.demo)text('Trainer #1 · Member #105. Role previews are for demonstrations.',size:12)
       ])),
       for(final k in clubSections.keys)if(clubSections[k]!.split('|').any((op)=>db.can(r,op)))...[heading(k),group(k)]
     ],
-    if(tab.value!=1)...[gap(20),text('Demo · 24 calendar months · Changes reset daily. QR, RFID and biometric labels simulate attendance. WhatsApp and online payments are drafts only.',size:12),gap(18)]
+    if(db.demo&&tab.value!=1)...[gap(20),text('Demo · 24 calendar months · Changes reset daily. QR, RFID and biometric labels simulate attendance. WhatsApp and online payments are drafts only.',size:12),gap(18)]
   ];
-  final theme=ThemeData(useMaterial3:true,fontFamily:'BrainSans',brightness:dk?Brightness.dark:Brightness.light,colorSchemeSeed:purple);
+  final theme=ThemeData(useMaterial3:true,fontFamily:'BrainSans',brightness:dk?Brightness.dark:Brightness.light,colorSchemeSeed:brand);
   return Theme(data:theme,child:Directionality(textDirection:lang.value=='العربية'?ui.TextDirection.rtl:ui.TextDirection.ltr,child:Scaffold(backgroundColor:bg,
-   appBar:AppBar(backgroundColor:bg,foregroundColor:fg,title:DropdownButtonHideUnderline(child:DropdownButton<int>(value:b,items:[for(int i=0;i<branches.length;i++)if(r=='Owner'||i==b)DropdownMenuItem(value:i,child:text(branches[i],bold:true,size:17))],onChanged:locked||r!='Owner'?null:(v){clear();branch.value=v!;})),actions:[IconButton(tooltip:'Gemini key',onPressed:locked?null:()=>showDialog<void>(context:context,builder:(_)=>const GeminiDialog()),icon:const Icon(Icons.key_rounded))]),
+   appBar:AppBar(backgroundColor:bg,foregroundColor:fg,title:DropdownButtonHideUnderline(child:DropdownButton<int>(value:b,items:[for(int i=0;i<branches.length;i++)if(r=='Owner'||i==b)DropdownMenuItem(value:i,child:text(branches[i],bold:true,size:17))],onChanged:locked||r!='Owner'?null:(v){clear();branch.value=v!;})),actions:[if(ref.watch(connectionProvider)?.remote==true)IconButton(tooltip:'Refresh gym',onPressed:locked?null:()=>ref.invalidate(clubProvider),icon:const Icon(Icons.refresh)),IconButton(tooltip:'Gemini key',onPressed:locked?null:()=>showDialog<void>(context:context,builder:(_)=>const GeminiDialog()),icon:const Icon(Icons.key_rounded))]),
    body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:690),child:Column(children:[
     if(busy.value)const LinearProgressIndicator(),
     Expanded(child:AbsorbPointer(absorbing:busy.value,child:ListView.builder(key:ValueKey(tab.value),padding:const EdgeInsets.fromLTRB(17,6,17,28),itemCount:tiles.length+(tab.value==1?found.length:0),itemBuilder:(_,i){

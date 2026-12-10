@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/club.dart';
+import '../domain/gym_workspace.dart';
+import '../data/gym_connection.dart';
 import '../domain/models.dart';
 import '../domain/voice.dart';
 import '../data/direct_gemini.dart';
@@ -10,13 +12,27 @@ import 'providers.dart';
 final clubProvider=AsyncNotifierProvider<ClubController,Club>(ClubController.new);
 class ClubController extends AsyncNotifier<Club>{
  late SharedPreferences prefs;
- String get slot=>'bilvok-club-demo-1';
+ GymConnection? connection;
+ List<dynamic> events=[];
+ String get slot=>connection?.local==null?'bilvok-club-demo-1':'gym-log-${connection!.local!.id}';
+ Club decodeRemote(RowData data){
+   events=data['events'];
+   return restoreGym(GymBrand.fromJson(data['brand']),events,DateTime.parse(data['now']));
+ }
  String? version;
  bool saving=false;
  DateTime clock()=>DateTime.now().toUtc().add(const Duration(hours:4));
  @override Future<Club> build()async{
+  connection=ref.watch(connectionProvider);
+  if(connection?.remote==true)return decodeRemote(await connection!.fetch());
   prefs=await SharedPreferences.getInstance();
+  await prefs.reload();
   version=prefs.getString(slot);
+  final local=connection?.local;
+  if(local!=null){
+    events=version==null?[]:jsonDecode(version!);
+    return restoreGym(local,events,clock());
+  }
   final db=Club(clock());
   if(version!=null){
     final raw=jsonDecode(version!);
@@ -30,13 +46,24 @@ class ClubController extends AsyncNotifier<Club>{
   ensure(!saving&&identical(original,state.requireValue),'Data has changed. Review again.');
   saving=true;
   try{
+   if(connection?.remote==true){
+     try{
+       final data=await connection!.fetch({'revision':events.length,'date':original.dt,'command':input});
+       state=AsyncData(decodeRemote(data));
+     }on GymConflict{
+       ref.invalidateSelf();
+       throw const FormatException('Another device saved a change. Review the refreshed records.');
+     }
+     return;
+   }
    await prefs.reload();
    ensure(prefs.getString(slot)==version&&clubDate(clock())==original.dt,'Reload the gym to get the latest data.');
    final proposed=Club.copy(original,clock());
    proposed.apply(input,role);
-   final encoded=jsonEncode({'day':proposed.dt,'log':proposed.log});
+   final updated=[...events,{'at':proposed.now.toIso8601String(),'command':proposed.log.last}];
+   final encoded=jsonEncode(proposed.demo?{'day':proposed.dt,'log':proposed.log}:updated);
    ensure(await prefs.setString(slot,encoded),'Could not save in local storage.');
-   version=encoded;state=AsyncData(proposed);
+   version=encoded;if(!proposed.demo)events=updated;state=AsyncData(proposed);
   }finally{saving=false;}
  }
 }
@@ -50,11 +77,12 @@ Decision clubDecision(String transcript) {
  return Decision.unclear;
 }
 
-final gymBrain=Provider((ref)=>ClubBrain(ref.watch(geminiKeysProvider).read));
+final gymBrain=Provider((ref)=>ClubBrain(ref.watch(geminiKeysProvider).read,locations:ref.watch(clubProvider).asData?.value.branches??demoBranches));
 class ClubBrain{
  final Future<String?> Function() key;
  final GeminiSend send;
- ClubBrain(this.key,{this.send=sendGemini});
+ final List<String> locations;
+ ClubBrain(this.key,{this.send=sendGemini,this.locations=demoBranches});
  Future<RowData> plan(String words,Attachment? audio,RowData? prior,int b,String date,String lang,{bool decision=false})async{
   final secret=await key();
   ensure(secret!=null&&secret.isNotEmpty,'Connect Gemini using the key icon.');
@@ -68,7 +96,7 @@ class ClubBrain{
     }
   };
   final prompt=decision?'Transcribe exactly. Only an unambiguous confirm or cancel in the spoken language is valid. For any other phrase return Unknown.':'''
-Plan a single Dubai gym demo operation. Today $date. Reply using the schema only. Transcribe literally. Language $lang, Malayalam/Manglish/English/Arabic/Hindi supported. No SQL, no fabricated results, never approve changes. For ambiguous, destructive, or multiple requests return Unknown. For questions use read reports, never a write. Only use a write for an explicit command and only use supplied parameters. Numbers as decimal digits. Phone digits as given. By default use selected branch $b. 0 combined, 1 Marina, 2 Deira, 3 Jumeirah. destination uses branch name. Member IDs 1-1500. Extract name in search if ID isn't spoken. For trainer, product, class and staff use exact numeric id or name. Use prior filter only for clear follow-ups. Prior ${jsonEncode(prior)}. For sending messages or collecting online create unsent drafts only. plan Basic/Plus/Family. method Desk/QR/RFID/Biometric. audience All/Birthday/Absent/Renewal/Dues. ISO dates and HH:mm time. period for date filters or from/to dates. For PDF use pdf true with report, for membership card Pass. For payment receipt use Invoice PDF. For previous PDF use Export PDF. Comparison compares branches. Expiry means next seven days. Check-ins and Check-outs are reports, Check in and Check out are changes. Use exactly one op from ${jsonEncode(ops)}. Available write fields ${jsonEncode(writes)}.
+Plan a single gym operation. Today $date. Reply using the schema only. Transcribe literally. Language $lang, Malayalam/Manglish/English/Arabic/Hindi supported. No SQL, no fabricated results, never approve changes. For ambiguous, destructive, or multiple requests return Unknown. For questions use read reports, never a write. Only use a write for an explicit command and only use supplied parameters. Numbers as decimal digits. Phone digits as given. By default use selected branch $b. Branch index mapping: ${jsonEncode(locations.asMap().map((k,v)=>MapEntry(k.toString(),v)))}. destination uses branch name. Use only supplied member IDs. Extract name in search if ID isn't spoken. For trainer, product, class and staff use exact numeric id or name. Use prior filter only for clear follow-ups. Prior ${jsonEncode(prior)}. For sending messages or collecting online create unsent drafts only. plan Basic/Plus/Family. method Desk/QR/RFID/Biometric. audience All/Birthday/Absent/Renewal/Dues. ISO dates and HH:mm time. period for date filters or from/to dates. For PDF use pdf true with report, for membership card Pass. For payment receipt use Invoice PDF. For previous PDF use Export PDF. Comparison compares branches. Expiry means next seven days. Check-ins and Check-outs are reports, Check in and Check out are changes. Use exactly one op from ${jsonEncode(ops)}. Available write fields ${jsonEncode(writes)}.
 ''';
   final res=await send(DirectGemini.endpoint,{'x-goog-api-key':secret!},{
    'systemInstruction':{'parts':[{'text':prompt}]},

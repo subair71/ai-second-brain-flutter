@@ -2,7 +2,7 @@ import 'dart:math' as math;
 typedef RowData=Map<String,dynamic>;
 const catalog=<String,String>{"Members": "", "Profiles": "", "Pass": "member", "Documents": "", "Family memberships": "", "Guest passes": "", "Trial passes": "", "Signups": "", "Plans": "", "Expiry": "", "Expired": "", "Frozen": "", "Renewals": "", "Inside now": "", "Check-ins": "", "Check-outs": "", "Attendance": "", "Visit methods": "", "Inactive": "", "Peak hours": "", "Collections": "", "Dues": "", "Payments": "", "Invoices": "", "Invoice PDF": "invoice", "Expenses": "", "Profit": "", "Comparison": "", "Monthly trend": "", "VAT summary": "", "Coupons": "", "Trainers": "", "Trainer shifts": "", "Trainer performance": "", "PT balances": "", "PT sessions": "", "Progress": "", "Staff": "", "Payroll": "", "Commission": "", "Branch permissions": "", "Classes": "", "Bookings": "", "Waitlist": "", "Products": "", "Low stock": "", "Sales": "", "Suppliers": "", "Equipment": "", "Consents": "", "Birthday list": "", "Message drafts": "", "Scheduled reminders": "", "Briefing": "", "Churn risk": "", "Forecast": "", "Business insights": "", "Review alerts": "", "Marketing ideas": "", "Attendance forecast": "", "Renewal leads": "", "Subscriptions": "", "Audit log": ""};
 const writes=<String,String>{"Add member": "name phone plan", "Edit name": "member name", "Edit phone": "member phone", "Emergency contact": "member phone", "Set birthday": "member date", "Freeze": "member", "Unfreeze": "member", "Transfer": "member destination", "Change plan": "member plan", "Link family": "member relative", "Guest pass": "name days", "Trial pass": "name days", "Renew": "member months", "Assign trainer": "member trainer", "Enable cross-branch": "member", "Disable cross-branch": "member", "Check in": "member method", "Check out": "member", "Close open visits": "", "Record payment": "member amount", "Add expense": "name amount", "Set VAT": "percent", "Apply coupon": "member coupon", "Add trainer": "name", "Set salary": "staff amount", "Set commission": "trainer percent", "Clock in": "staff", "Clock out": "staff", "Trainer shift": "trainer date time", "PT package": "member quantity amount", "Log PT session": "member", "Record progress": "member note", "Schedule class": "name trainer date time capacity", "Recurring class": "name trainer date time capacity weeks", "Book class": "member class", "Cancel booking": "member class", "Cancel class": "class", "Add product": "name price quantity", "Restock": "product quantity", "Sell": "product quantity", "Change price": "product price", "Add supplier": "name phone", "Maintenance": "name date note", "Create coupon": "name percent", "Opt in": "member", "Opt out": "member", "Draft reminder": "member note", "Draft campaign": "audience note", "Schedule reminder": "member date time note", "Update subscription": "name date amount", "Set permission": "staff permission", "Add staff": "name", "Add document": "member", "Add photo": "member", "Payment request": "member amount", "Add equipment": "name note", "Automatic checkout": "time", "Set capacity": "capacity", "Set absence rule": "days", "Set cancellation window": "hours", "Set opening briefing": "time"};
-const branches=['All branches','Marina','Deira','Jumeirah'], roles=['Owner','Reception','Trainer','Member'];
+const demoBranches=['All branches','Marina','Deira','Jumeirah'], branches=demoBranches, roles=['Owner','Reception','Trainer','Member'];
 const periods=['Today','Yesterday','This week','This month','Last month','6 months','12 months','24 months'];
 const moneyReports=['Collections','Expenses','Profit','VAT summary','Comparison','Monthly trend','Payroll','Commission','Review alerts','Sales','Forecast','Business insights','Briefing','Staff','Audit log','Branch permissions','Subscriptions','Marketing ideas'];
 const named=['Asha','Ravi','Neha','Adil','Sara','Nikhil','Hiba','Vivek','Diya','Bilal','Meera','Maya','Deepak','Sameer','Lina','Zain','Noor','Fathima','Anoop','Sana','Riya','Ajay','John','Leena','Zoya'];
@@ -22,15 +22,26 @@ class ClubReport{
 }
 class Club{
  final DateTime now;
+ final String gymName,tenantId;
+ final List<String> branches;
+ final int brandColor;
+ bool get demo=>tenantId=='demo';
+ final pastVisits=<String,Map<int,RowData>>{};
+ Club.empty(this.now,{required this.gymName,required this.tenantId,required this.branches,required this.brandColor});
  late final DateTime today=DateTime.utc(now.year,now.month,now.day),start=DateTime.utc(now.year,now.month-23);
  late final String dt=clubDate(today);
  final members=<int,RowData>{},products=<int,RowData>{},staff=<int,RowData>{},classes=<int,RowData>{},visits=<int,RowData>{};
  final records=<RowData>[],log=<RowData>[],bills=<RowData>[];
  final vat=[0,5,5,5],capacity=[0,150,120,180],absence=[0,14,14,14],window=[0,2,2,2];
  final checkout=['','23:00','23:00','23:00'],brief=['','08:00','08:00','08:00'];
- Club.copy(Club source,this.now){
+ Club.copy(Club source,this.now):gymName=source.gymName,tenantId=source.tenantId,branches=source.branches,brandColor=source.brandColor{
+  pastVisits.addAll(source.pastVisits);
   for(final pair in [(source.members,members),(source.products,products),(source.staff,staff),(source.visits,visits)]){
    for(final e in pair.$1.entries){pair.$2[e.key]=Map<String,dynamic>.of(e.value);}
+  }
+  if(!demo && dt!=source.dt){
+    pastVisits[source.dt]=Map.of(visits);
+    visits.clear();
   }
   for(final e in source.classes.entries){
     classes[e.key]={...e.value,'booked':List<int>.from(e.value['booked']),'wait':List<int>.from(e.value['wait'])};
@@ -39,7 +50,7 @@ class Club{
   checkout.setAll(0,source.checkout);brief.setAll(0,source.brief);
   bills.addAll(source.bills);records.addAll(source.records);log.addAll(source.log);
  }
- Club(this.now){
+ Club(this.now):gymName='Pulse Fitness',tenantId='demo',branches=demoBranches,brandColor=0xff6340da{
  for(var b=1;b<=3;b++){
    for(int j=1;j<=15;j++){
     final n=j<=10?(b-1)*10+j:30+(b-1)*5+j-10;
@@ -81,6 +92,10 @@ class Club{
    final i=classes.length+1;classes[i]={'id':i,'branch':b,'name':name,'trainer':trainer,'date':day,'time':time,'capacity':cap,'booked':<int>[],'wait':<int>[],'cancel':false};
  }
  int? arrival(RowData m,DateTime date){
+   if(!demo){
+     final visit=pastVisits[clubDate(date)]?[m['id']];
+     return visit==null?null:mins(visit['in']);
+   }
    final n=today.difference(date).inDays,i=m['id'] as int;
    if(n<0||i>1500||n<21&&(i%17==0||i%13==0)||n==0&&m['frozen']==true)return null;
    if((i*17+n*31+i*n*7+i*i%83)%101>=39&&!(i==105&&n%3==0))return null;
@@ -116,7 +131,7 @@ class Club{
   int n(String k)=>numOf(a[k]);
   final b=n('branch'),id=n('member');
   final m=members[id]??{},c=classes[n('class')]??{},p=products[n('product')]??{},s=staff[n('staff')]??{},t=staff[n('trainer')]??{};
-  ensure(b>=1&&b<=3,'Choose one branch.');
+  ensure(b>=1&&b<branches.length,'Choose one branch.');
   for(final k in writes[op]!.split(' ').where((e)=>e.isNotEmpty)){
    ensure(str(k).isNotEmpty&&str(k).length<=160,'Enter $k.');
    if('member trainer staff relative class quantity capacity product price amount days months weeks percent hours'.split(' ').contains(k)){
@@ -141,7 +156,7 @@ class Club{
    case 'Add member':
     ensure(!members.values.any((v)=>v['phone']==str('phone')),'Phone already registered.');
     final i=members.length+1,fee=120+30*b+(str('plan')=='Plus'?90:0);
-    members[i]={'id':i,'name':name,'branch':b,'phone':str('phone'),'joined':dt,'expires':clubDate(shift(today,1)),'plan':str('plan'),'fee':fee,'due':fee,'trainer':(b-1)*10+1,'pt':0,'consent':false};
+    members[i]={'id':i,'name':name,'branch':b,'phone':str('phone'),'joined':dt,'expires':clubDate(shift(today,1)),'plan':str('plan'),'fee':fee,'due':fee,'trainer':demo?(b-1)*10+1:0,'pt':0,'consent':false};
     invoice(fee,0,'New',person:i);
    case 'Edit name':m['name']=name;
    case 'Edit phone':ensure(!members.values.any((v)=>v['id']!=id&&v['phone']==str('phone')),'Duplicate phone.');m['phone']=str('phone');
@@ -151,7 +166,7 @@ class Club{
    case 'Transfer':
     final dest=branches.indexOf(str('destination'));ensure(dest>0&&dest!=b&&visits[id]?['out']!='','Check destination or check out first.');
     ensure(!classes.values.any((v)=>v['booked'].contains(id)||v['wait'].contains(id)),'Cancel existing bookings first.');
-    m['branch']=dest;m['trainer']=1+(dest-1)*10;
+    m['branch']=dest;m['trainer']=demo?1+(dest-1)*10:0;
    case 'Change plan':m['plan']=str('plan');m['fee']=120+30*b+(str('plan')=='Plus'?90:0);
    case 'Link family':ensure(members[n('relative')]?['branch']==b&&n('relative')!=id,'Select another member in this branch.');m['family']=n('relative');
    case 'Guest pass':case 'Trial pass':ensure(n('days')<=30,'Use 1–30 days.');record(op=='Guest pass'?'Guest passes':'Trial passes',{'note':'Until ${clubDate(today.add(Duration(days:n("days"))))}'});
@@ -241,7 +256,7 @@ class Club{
 
 
  ClubReport report(String op,int b,String period,{int member=0,String role='Owner',String search='',int invoice=0,String? from,String? to}){
-  ensure(catalog.containsKey(op)&&can(role,op)&&periods.contains(period)&&b>=0&&b<4,'Choose an available report.');
+  ensure(catalog.containsKey(op)&&can(role,op)&&periods.contains(period)&&b>=0&&b<branches.length,'Choose an available report.');
   final lo=from??clubDate(since(period)),hi=to??clubDate(until(period));
   ensure(lo.compareTo(clubDate(start))>=0&&lo.compareTo(hi)<=0&&hi.compareTo(dt)<=0,'Choose dates inside the last 24 months.');
   bool range(String d)=>d.compareTo(lo)>=0&&d.compareTo(hi)<=0;
@@ -274,7 +289,7 @@ class Club{
    }
    final total=income.reduce((a,b)=>a+b),expenses=out.reduce((a,b)=>a+b);
    if(['Profit','Comparison','Collections','Business insights','Briefing'].contains(op)){
-    for(int i=1;i<4;i++){if(b==0||b==i)line('${branches[i]} · In ${income[i]} · Out ${out[i]}  |  Net ${income[i]-out[i]}',op=='Collections'?income[i]:income[i]-out[i]);}
+    for(int i=1;i<branches.length;i++){if(b==0||b==i)line('${branches[i]} · In ${income[i]} · Out ${out[i]}  |  Net ${income[i]-out[i]}',op=='Collections'?income[i]:income[i]-out[i]);}
     summary=op=='Briefing'?'${occupied(b)} inside · ${list.where(expiring).length} due to renew · AED $total collected':op=='Collections'?'AED $total collected':'AED ${total-expenses} net · AED $total income';
     if(op=='Business insights')line('${list.where((v)=>v["due"]>0).length} unpaid accounts · ${list.where((v)=>idle(v)>=14).length} inactive for 14 days');
    }else if(op=='VAT summary'){summary='AED ${(tax/100).toStringAsFixed(2)} included VAT';line('Gross receipts AED $total · sample tax settings');}
@@ -294,12 +309,13 @@ class Club{
     final key=clubDate(d);
     for(final m in d==today&&b!=0?members.values.where((v)=>visible(v,role,0)&&visits[v['id']]?['branch']==b&&(member==0||member==v['id'])&&(search.isEmpty||label(v).toLowerCase().contains(search.toLowerCase()))):list){
      final id=m['id'] as int;
-     final v=visits[id];
+     final v=d==today?visits[id]:pastVisits[key]?[id];
+     if(!demo && (v==null || !branch(v)))continue;
      final at=d==today?(v==null?null:mins(v['in'])):arrival(m,d);
      if(at==null)continue;
-     final end=d==today?v!['out'] as String:hh(at+55+id%35);
+     final end=d==today||!demo?v!['out'] as String:hh(at+55+id%35);
      if(op=='Check-outs'&&end.isEmpty||op=='Inside now'&&end.isNotEmpty)continue;
-     final method=d==today?v!['method'].toString():['QR','RFID','Biometric'][id%3];
+     final method=d==today||!demo?v!['method'].toString():['QR','RFID','Biometric'][id%3];
      count++;
      final bucket=op=='Visit methods'?method:op=='Peak hours'?hh(at~/60*60):op=='Attendance forecast'?'Weekday ${d.weekday}':key;
      group[bucket]=(group[bucket]??0)+1;

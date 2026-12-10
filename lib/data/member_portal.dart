@@ -109,7 +109,11 @@ class MemberPortal extends ChangeNotifier {
       _load(x);
       return;
     }
-    brand = {'name': 'IronPulse', 'id': 'sample'};
+    brand = {
+      'name': 'IronPulse',
+      'id': 'sample',
+      'branches': ['Kochi – Edappally', 'Kakkanad', 'Thrissur'],
+    };
     catalog = jsonDecode(
       await rootBundle.loadString('assets/member_catalog.json'),
     );
@@ -249,6 +253,8 @@ class MemberPortal extends ChangeNotifier {
             });
         case 'set':
           d['sets'].add({...args, 'day': today});
+        case 'branch':
+          d['settings']['branch'] = args['value'];
         case 'settings':
           d['settings'][args['field']] = args['value'];
         case 'chat':

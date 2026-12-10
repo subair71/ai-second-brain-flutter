@@ -216,6 +216,7 @@ class _MemberBody extends HookConsumerWidget {
       'Home' ||
       'goals' ||
       'Profile' ||
+      'privacy' ||
       'devices' ||
       'settings' ||
       'support' ||
@@ -310,6 +311,7 @@ class _MemberView {
     String title,
     List<String> labels, {
     List<String> values = const [],
+    bool secret = false,
   }) async {
     final result = {
       for (int i = 0; i < labels.length; i++)
@@ -328,8 +330,11 @@ class _MemberView {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: TextFormField(
                   initialValue: result[f],
+                  obscureText: secret,
+                  enableSuggestions: !secret,
+                  autocorrect: !secret,
                   decoration: InputDecoration(labelText: f),
-                  onChanged: (v) => result[f] = v.trim(),
+                  onChanged: (v) => result[f] = secret ? v : v.trim(),
                 ),
               ),
           ],

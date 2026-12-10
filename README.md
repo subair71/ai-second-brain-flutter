@@ -18,7 +18,7 @@ docker compose exec api node server/member.mjs create "Atlas Fitness" "Main,Nort
 docker compose exec api node server/member.mjs catalog GYM_ID assets/member_catalog.json
 ```
 
-Replace GYM_ID with the returned gym ID. Give the separate owner secret only to authorized owners. Import a gym-reviewed catalog for live pricing, class times, inventory and trainers. The included catalog matches the sample. Catalog import does not add fictional member accounts. For a single-process member API, run `GYM_DB=/path/to/gyms.sqlite node server/member.mjs`. For owner writes outside Docker, first run `mkdir -p build/server && dart compile js -O2 server/owner_rules.dart -o build/server/owner_rules.js`.
+Replace GYM_ID with the returned gym ID. Give the separate owner secret only to authorized owners. Import a gym-reviewed catalog for live pricing, class times, inventory and trainers. Set the optional catalog `contact` object with the gym’s `phone`, `whatsapp` (international number) and `address` to enable call, chat and directions in Support. The included catalog matches the sample. Catalog import does not add fictional member accounts. For a single-process member API, run `GYM_DB=/path/to/gyms.sqlite node server/member.mjs`. For owner writes outside Docker, first run `mkdir -p build/server && dart compile js -O2 server/owner_rules.dart -o build/server/owner_rules.js`.
 
 Use a private writable volume. Restrict ingress to the HTTPS reverse proxy, apply per-IP request limits and configure SQLite online backups with restore drills. Set secret environment variables through the deployment secret store. Keep them out of the APK, source control and logs.
 

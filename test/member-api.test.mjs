@@ -9,7 +9,10 @@ import {service} from '../server/member.mjs';
 const catalog=JSON.parse(readFileSync(new URL('../assets/member_catalog.json',import.meta.url)));
 test('Member sessions, bookings, commerce and door passes remain tenant scoped',async t=>{
  const db=new DatabaseSync(':memory:');const links=[];
- const api=service(db,{SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'test',RAZORPAY_KEY_ID:'key',RAZORPAY_KEY_SECRET:'secret',RAZORPAY_WEBHOOK_SECRET:'hook'},async(url,opt)=>{
+ const env={SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'test',RAZORPAY_KEY_ID:'key',RAZORPAY_KEY_SECRET:'secret',RAZORPAY_WEBHOOK_SECRET:'hook'};
+ const api=service(db,env,async(url,opt)=>{
+  if(String(url).endsWith('/subscriptions'))return Response.json({id:'sub_example',short_url:'https://payments.example/renew'});
+  if(String(url).endsWith('/cancel'))return Response.json({status:'cancelled'});
   if(String(url).endsWith('/auth/v1/user'))return Response.json({id:opt.headers.Authorization.slice(7)});
   links.push(JSON.parse(opt.body));return Response.json({short_url:'https://payments.example/checkout'});
  });
@@ -41,6 +44,21 @@ test('Member sessions, bookings, commerce and door passes remain tenant scoped',
   Object.assign(m,(await request('/v2/member',m.token))[1]);assert.equal(m.state.invoices.length,1);assert.equal(m.state.pt,2);
  };
  await purchase(a);await purchase(b);
+ await action(a,'branch',{value:'Main'});
+ assert.equal(a.state.settings.branch,'Main');
+ assert.equal((await request('/v2/action',a.token,{op:'branch',value:'Imaginary',revision:a.revision,requestId:crypto.randomUUID()}))[0],400);
+ await action(a,'freeze');assert.equal((await request('/v2/pass',a.token,{}))[0],403);
+ await action(a,'freeze');
+ env.RAZORPAY_PLAN_IDS=JSON.stringify({[gym.gym]:{Gold:{id:'plan_quarter',months:3,cents:849600}}});
+ assert.equal((await request('/v2/renewal',a.token,{enabled:true}))[1].url,'https://payments.example/renew');
+ const charge=(amount)=>({event:'subscription.charged',payload:{subscription:{entity:{id:'sub_example',status:'active'}},payment:{entity:{id:'pay_001',amount,status:'captured',currency:'INR'}}}});
+ const sendEvent=event=>request('/v2/payments/webhook','',event,{'x-razorpay-signature':createHmac('sha256','hook').update(JSON.stringify(event)).digest('hex')});
+ assert.equal((await sendEvent(charge(50)))[0],400);
+ for(let i=0;i<2;i++)assert.equal((await sendEvent(charge(849600)))[0],200);
+ Object.assign(a,(await request('/v2/member',a.token))[1]);assert.equal(a.state.invoices.length,2);
+ assert.equal(a.state.pt,4);assert.equal(a.state.autoRenew,'active');
+ assert.equal((await request('/v2/renewal',a.token,{enabled:false}))[0],200);
+ assert.equal((await request('/v2/member',a.token))[1].state.autoRenew,'cancelled');
  const tomorrow=new Date(Date.now()+2*86400000).toISOString().slice(0,10),slot={day:tomorrow,item:'yoga',kind:'class'};
  await action(a,'book',slot);await action(b,'book',slot);assert.equal(Object.values(b.state.bookings)[0],'Waitlist');
  await action(a,'cancel',slot);assert.equal(Object.values((await request('/v2/member',b.token))[1].state.bookings)[0],'Booked');

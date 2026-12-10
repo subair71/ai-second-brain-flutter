@@ -328,11 +328,44 @@ extension _AccountPages on _MemberView {
           ),
       ];
     }
+    if (page == 'privacy') {
+      return [
+        h('Privacy & data'),
+        note(
+          m.sample
+              ? 'The sample profile, workouts and photos stay on this device. Using voice sends audio and relevant sample records to Gemini.'
+              : 'Your gym stores your profile, bookings, fitness records and payments. Owners can read member messages and handle support requests.',
+        ),
+        note(
+          'Step import reads the current gym day’s total after you choose to import. You can revoke access in your device health settings.',
+        ),
+        note(
+          'Voice sends each recording and a summary of your gym activity to Gemini to answer your question. Microphone access can be revoked in device settings.',
+        ),
+        if (!m.sample) row('Send a data request to the gym', 'support'),
+      ];
+    }
     if (page == 'settings') {
       final settings = d['settings'] as Map;
       return [
         h(tr('Settings', 'ക്രമീകരണങ്ങൾ')),
         eyebrow('Preferences'),
+        if ((m.brand['branches'] as List? ?? []).isNotEmpty)
+          surfaceCard(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Home gym branch'),
+                gap(8),
+                pillChoices(
+                  List<String>.from(m.brand['branches']),
+                  settings['branch'] ?? m.brand['branches'].first,
+                  (value) =>
+                      memberTry(ctx, () => act('branch', {'value': value})),
+                ),
+              ],
+            ),
+          ),
         surfaceCard(
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -379,6 +412,27 @@ extension _AccountPages on _MemberView {
           ),
         row('Connected devices', 'devices', icon: Icons.watch_outlined),
         row('Help & support', 'support'),
+        row('Privacy & data', 'privacy'),
+        if (!m.sample)
+          btn('Change password', () async {
+            final fields = await form('Change password', [
+              'New password',
+              'Confirm password',
+            ], secret: true);
+            if (fields == null) return;
+            final password = fields['New password']!;
+            ensure(
+              password.length >= 8 && password == fields['Confirm password'],
+              'Enter two matching passwords of at least eight characters.',
+            );
+            await sb.Supabase.instance.client.auth.updateUser(
+              sb.UserAttributes(password: password),
+            );
+            if (ctx.mounted)
+              ScaffoldMessenger.of(
+                ctx,
+              ).showSnackBar(const SnackBar(content: Text('Password updated')));
+          }),
         btn(m.sample ? 'Leave sample gym' : 'Log out', () async {
           if (logout != null) {
             Navigator.of(ctx).popUntil((r) => r.isFirst);
@@ -491,8 +545,45 @@ extension _AccountPages on _MemberView {
           note('Sample conversation. Messages stay on this device.'),
       ];
     }
+    final contact = m.catalog['contact'] as Map? ?? {};
+    final phone = (contact['phone'] ?? '').toString().replaceAll(
+      RegExp(r'[^+0-9]'),
+      '',
+    );
+    final whatsapp = (contact['whatsapp'] ?? '').toString().replaceAll(
+      RegExp(r'[^0-9]'),
+      '',
+    );
+    final address = (contact['address'] ?? '').toString();
     return [
       h('Help & Support'),
+      if (phone.isNotEmpty)
+        btn(
+          'Call gym',
+          () => launchUrl(
+            Uri(scheme: 'tel', path: phone),
+            mode: LaunchMode.externalApplication,
+          ),
+        ),
+      if (whatsapp.isNotEmpty)
+        btn(
+          'WhatsApp the gym',
+          () => launchUrl(
+            Uri.https('wa.me', '/$whatsapp'),
+            mode: LaunchMode.externalApplication,
+          ),
+        ),
+      if (address.isNotEmpty)
+        btn(
+          'Directions',
+          () => launchUrl(
+            Uri.https('www.google.com', '/maps/search/', {
+              'api': '1',
+              'query': address,
+            }),
+            mode: LaunchMode.externalApplication,
+          ),
+        ),
       btn('Rate your last class', () async {
         final f = await form('Class feedback', ['Stars (1–5)', 'Comment']);
         if (f != null) {

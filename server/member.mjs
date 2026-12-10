@@ -69,6 +69,10 @@ export function service(db,env=process.env,call=fetch){
      const space=occupancy(g,id)<(pt?1:item.capacity);if(pt&&(!space||d.pt<=0))fail(409,'No available slot or PT credits.');
      d.bookings[id]=space?'Booked':'Waitlist';(d.queued??={})[id]=Date.now();if(pt)d.pt--;}break;}
    case 'chat':case 'ticket':d[op==='chat'?'messages':'tickets'].push({text:string(b.text,2000),at:new Date().toISOString(),from:'You'});break;
+   case 'branch':{
+    const branches=JSON.parse(one('SELECT brand FROM gyms WHERE id=?',g).brand).branches;
+    if(!branches.includes(b.value))fail(400,'Choose a branch from your gym.');
+    d.settings.branch=b.value;break;}
    case 'settings':{if(!['language','units','dark','classReminders','waterReminders','workoutReminders','offers'].includes(b.field))fail(400,'Unknown preference.');
     if(b.field==='language'?!['English','മലയാളം'].includes(b.value):b.field==='units'?!['Metric','Imperial'].includes(b.value):typeof b.value!=='boolean')fail(400,'Invalid preference.');
     d.settings[b.field]=b.value;break;}
@@ -77,7 +81,17 @@ export function service(db,env=process.env,call=fetch){
    case 'steps':d.steps=numeric(b.value,0,150000);d.stepsDay=today;break;
    case 'rating':d.rating={stars:numeric(b.stars,1,5),comment:string(b.comment||'Class feedback',500),day:today};break;
    case 'customWorkout':(d.customWorkouts??=[]).push({name:string(b.name,60),exercise:string(b.exercise,60),day:today});break;
-   case 'freeze':if(d.expires<today)fail(400,'No active membership.');if(!d.frozen){d.frozen=today;}else{d.expires=day(Date.parse(d.expires)+Math.min(30,Math.max(0,(Date.parse(today)-Date.parse(d.frozen))/86400000))*86400000);d.frozen=false;}break;
+   case 'freeze':{
+    d.freezeDays??={};
+    if(!d.frozen){
+     if(d.expires<today)fail(400,'No active membership.');
+     if((d.freezeDays[today.slice(0,4)]??0)>=30)fail(400,'Annual freeze allowance used.');
+     d.frozen=today;
+    }else{
+     const year=d.frozen.slice(0,4),used=d.freezeDays[year]??0;
+     const credit=Math.min(30-used,Math.max(0,(Date.parse(today)-Date.parse(d.frozen))/86400000));
+     d.freezeDays[year]=used+credit;d.expires=day(Date.parse(d.expires)+credit*86400000);d.frozen=false;
+    }break;}
    case 'guest':if(d.plan!=='Platinum'||d.expires<today||d.frozen||d.guest?.day===today)fail(400,'A current Platinum plan includes one guest pass per day.');d.guest={day:today,code:key().slice(0,12)};break;
    case 'referral':{if(d.referredBy||d.invoices.length)fail(409,'Referral already used or first payment completed.');const friend=rows(g).find(p=>p.doc.id===b.code&&p.uid!==u);if(!friend)fail(400,'Unknown referral code.');d.referredBy=friend.uid;break;}
    default:fail(400,'Unknown member action.');

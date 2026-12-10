@@ -19,6 +19,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    final icons = FontLoader('MaterialIcons')
+      ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
+    await icons.load();
     final loader = FontLoader('BrainSans')
       ..addFont(rootBundle.load('assets/Regular.ttf'))
       ..addFont(rootBundle.load('assets/Semibold.ttf'));
@@ -57,6 +60,7 @@ void main() {
       'measurements',
       'notifications',
       'settings',
+      'devices',
     ]) {
       final key = GlobalKey();
       await tester.pumpWidget(

@@ -8,6 +8,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  health: 13.2.1
   mobile_scanner: ^7.0.1
   supabase_flutter: ^2.9.1
   url_launcher: ^6.3.1

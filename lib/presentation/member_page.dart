@@ -216,6 +216,7 @@ class _MemberBody extends HookConsumerWidget {
       'Home' ||
       'goals' ||
       'Profile' ||
+      'devices' ||
       'settings' ||
       'support' ||
       'notifications' ||

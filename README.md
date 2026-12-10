@@ -10,7 +10,7 @@ Open **Explore sample gym** on the first screen. Book a class or join its waitli
 
 ## Node.js backend
 
-Node 24 is the public API. SQLite stores tenant credentials, member data, idempotency keys and payment state. The private Dart command service preserves the existing owner API and its business validation. Both containers share a durable SQLite volume. Only the Node port is published, bound to loopback for an HTTPS reverse proxy.
+Node 24 is the public API. SQLite stores tenant credentials, member data, idempotency keys and payment state. Node also serves the existing owner API. Its shared Flutter domain rules compile to JavaScript at image build time. A single Node process writes both ledgers to a durable SQLite volume. Only the Node port is published, bound to loopback for an HTTPS reverse proxy.
 
 ```sh
 docker compose up -d --build
@@ -18,7 +18,7 @@ docker compose exec api node server/member.mjs create "Atlas Fitness" "Main,Nort
 docker compose exec api node server/member.mjs catalog GYM_ID assets/member_catalog.json
 ```
 
-Replace GYM_ID with the returned gym ID. Give the separate owner secret only to authorized owners. Import a gym-reviewed catalog for live pricing, class times, inventory and trainers. The included catalog matches the sample. Catalog import does not add fictional member accounts. For a single-process member API, run `GYM_DB=/path/to/gyms.sqlite node server/member.mjs`. Connecting the legacy owner desk also requires `OWNER_CORE_URL` pointing to the private command service using that database.
+Replace GYM_ID with the returned gym ID. Give the separate owner secret only to authorized owners. Import a gym-reviewed catalog for live pricing, class times, inventory and trainers. The included catalog matches the sample. Catalog import does not add fictional member accounts. For a single-process member API, run `GYM_DB=/path/to/gyms.sqlite node server/member.mjs`. For owner writes outside Docker, first run `mkdir -p build/server && dart compile js -O2 server/owner_rules.dart -o build/server/owner_rules.js`.
 
 Use a private writable volume. Restrict ingress to the HTTPS reverse proxy, apply per-IP request limits and configure SQLite online backups with restore drills. Set secret environment variables through the deployment secret store. Keep them out of the APK, source control and logs.
 
@@ -44,4 +44,4 @@ flutter build apk --debug
 
 For live member access pass the public build defines `GYM_SERVER=https://…`, `GYM_CODE=…`, `GYM_NAME=…`, `SUPABASE_URL=…` and `SUPABASE_ANON_KEY=…` using `--dart-define` for each. The default build supports offline member preview and manual owner connections. The Android workflow verifies the APK package ID, signature and checksum. Screen previews are rendered by the Flutter widget tests at phone width.
 
-Before a store release, configure the signed release flavor, real provider projects and HTTPS domain. Exercise OTP delivery and OAuth redirects, a test merchant capture/refund and recurring charge, QR scans, microphone permission, spoken replies and notification permissions on actual target devices. Live features require these external services. The member app supports manual step entry. HealthKit/Health Connect syncing and trainer video calls require additional integrations.
+Before a store release, set GYM_UPLOAD_KEYSTORE (absolute path), GYM_UPLOAD_ALIAS, GYM_UPLOAD_STORE_PASSWORD and GYM_UPLOAD_KEY_PASSWORD in the build environment, then run `flutter build appbundle --release` with the public build defines. The release build requires your upload key. Configure the real provider projects and HTTPS domain. Exercise OTP delivery and OAuth redirects, a test merchant capture/refund and recurring charge, QR scans, microphone permission, spoken replies and notification permissions on actual target devices. Live features require these external services. Profile → Connected devices can import the current gym day’s step total, with read-only consent, from Apple Health or Android Health Connect. Manual step entry is also available. The app targets Android 8+ and iOS 14+; for iOS enable HealthKit on the signing profile. Verify health permission and watch-source step totals on physical devices. Trainer contact is in-app text chat.

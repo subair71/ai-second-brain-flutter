@@ -83,3 +83,6 @@ override=root/'pubspec_overrides.yaml'
 if not override.exists():
  override.write_text('dependency_overrides:\n  sqlite3_flutter_libs:\n    path: .dart_tool/gym_sqlite_plugin\n')
 subprocess.run(['flutter','pub','get'],cwd=root,check=True)
+
+from mobile_health import configure
+configure(root)

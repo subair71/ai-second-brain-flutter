@@ -74,8 +74,8 @@ extension _AccountPages on _MemberView {
       ];
     }
     if (page == 'Home') {
-      final active =
-          d['expires'].toString().compareTo(today) >= 0 && d['frozen'] != true;
+      final frozen = d['frozen'] == true || d['frozen'] is String;
+      final active = d['expires'].toString().compareTo(today) >= 0 && !frozen;
       final days =
           DateTime.tryParse(d['expires'] ?? '')
               ?.difference(DateTime.parse(today))
@@ -114,7 +114,7 @@ extension _AccountPages on _MemberView {
                     Text(
                       active
                           ? '$days days left'
-                          : d['frozen'] == true
+                          : frozen
                           ? 'Membership frozen'
                           : 'Choose a plan',
                       style: editorial(22, color: white),
@@ -136,7 +136,10 @@ extension _AccountPages on _MemberView {
         ),
         pairCards([
           (tr('Calories', 'കലോറി'), '$kcal'),
-          (tr('Steps', 'ചുവടുകൾ'), d['steps']?.toString() ?? '—'),
+          (
+            tr('Steps', 'ചുവടുകൾ'),
+            d['stepsDay'] == today ? '${d['steps']}' : '0',
+          ),
         ]),
         surfaceCard(
           Row(
@@ -232,21 +235,76 @@ extension _AccountPages on _MemberView {
           row('Refer & earn', 'rewards'),
           row('Gym store', 'store'),
           row('Settings', 'settings'),
-          btn('Log steps', () async {
-            final f = await form('Steps today', ['Steps']);
-            if (f != null) {
-              final n = int.tryParse(f['Steps']!);
-              ensure(
-                n != null && n >= 0 && n <= 150000,
-                'Enter a valid step count.',
-              );
-              await act('steps', {'value': n});
-            }
-          }),
+          row('Connected devices', 'devices', icon: Icons.watch_outlined),
           row('Help & support', 'support'),
         ]),
         if (m.sample) note('Sample gym · changes stay on this device.'),
       ];
+    if (page == 'devices') {
+      return [
+        h('Connected devices'),
+        note(
+          'Import today’s step total from Apple Health or Health Connect. Your watch must first sync to the health app.',
+        ),
+        pairCards([
+          ('Today', '${d['stepsDay'] == today ? d['steps'] : 0} steps'),
+        ]),
+        btn('Import my steps', () async {
+          ensure(!kIsWeb, 'Step import is available on Android and iPhone.');
+          final approved = await showDialog<bool>(
+            context: ctx,
+            builder: (context) => AlertDialog(
+              title: const Text('Import today’s steps?'),
+              content: Text(
+                m.sample
+                    ? 'Only the daily total is saved in the sample on this device.'
+                    : 'Your daily step total will be saved to your gym member profile.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Continue'),
+                ),
+              ],
+            ),
+          );
+          if (approved != true) return;
+          final health = fitness.Health();
+          await health.configure();
+          final authorized = await health.requestAuthorization(
+            [fitness.HealthDataType.STEPS],
+            permissions: [fitness.HealthDataAccess.READ],
+          );
+          ensure(
+            authorized,
+            'Allow access to steps in your device health settings.',
+          );
+          final now = DateTime.now();
+          final start = DateTime.parse('${m.today}T00:00:00+05:30');
+          final value = await health.getTotalStepsInInterval(start, now);
+          ensure(
+            value != null && value > 0,
+            'No steps were available. Check your health app and permissions.',
+          );
+          await act('steps', {'value': value});
+        }),
+        btn('Log steps', () async {
+          final f = await form('Steps today', ['Steps']);
+          if (f != null) {
+            final n = int.tryParse(f['Steps']!);
+            ensure(
+              n != null && n >= 0 && n <= 150000,
+              'Enter a valid step count.',
+            );
+            await act('steps', {'value': n});
+          }
+        }),
+      ];
+    }
     if (page == 'notifications') {
       final ns = m.records('notifications');
       return [
@@ -319,17 +377,7 @@ extension _AccountPages on _MemberView {
             ),
             padding: EdgeInsets.zero,
           ),
-        btn('Log steps', () async {
-          final f = await form('Steps today', ['Steps']);
-          if (f != null) {
-            final n = int.tryParse(f['Steps']!);
-            ensure(
-              n != null && n >= 0 && n <= 150000,
-              'Enter a valid step count.',
-            );
-            await act('steps', {'value': n});
-          }
-        }),
+        row('Connected devices', 'devices', icon: Icons.watch_outlined),
         row('Help & support', 'support'),
         btn(m.sample ? 'Leave sample gym' : 'Log out', () async {
           if (logout != null) {

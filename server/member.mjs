@@ -1,9 +1,11 @@
 import http from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
-import {readFileSync} from 'node:fs';
+import {readFileSync,existsSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 
+const ownerRules=new URL('../build/server/owner_rules.js',import.meta.url);
+if(existsSync(ownerRules)){globalThis.self??=globalThis;await import(ownerRules.href);}
 const template=JSON.parse(readFileSync(new URL('../assets/member_catalog.json',import.meta.url)));
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const key=()=>randomBytes(24).toString('hex');
@@ -16,6 +18,7 @@ const json=JSON.stringify;
 export function service(db,env=process.env,call=fetch){
  db.exec(`PRAGMA journal_mode=WAL;PRAGMA busy_timeout=5000;
  CREATE TABLE IF NOT EXISTS gyms(id TEXT PRIMARY KEY,credential TEXT UNIQUE NOT NULL,brand TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS events(gym TEXT NOT NULL,revision INTEGER NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(gym,revision));
  CREATE TABLE IF NOT EXISTS members_v2(gym TEXT,uid TEXT,doc TEXT NOT NULL,version INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(gym,uid));
  CREATE TABLE IF NOT EXISTS sessions_v2(hash TEXT PRIMARY KEY,gym TEXT,uid TEXT,expires INTEGER);
  CREATE TABLE IF NOT EXISTS orders_v2(id TEXT PRIMARY KEY,gym TEXT,uid TEXT,cents INTEGER,detail TEXT,status TEXT);
@@ -86,10 +89,17 @@ export function service(db,env=process.env,call=fetch){
   const path=new URL(req.url,'http://localhost').pathname;
   if(path==='/health'&&req.method==='GET')return {ok:one('SELECT 1 as ok').ok===1};
   if(path==='/v1/gym'){
-   owner(req);
-   if(!env.OWNER_CORE_URL)fail(503,'Configure the owner command service.');
-   const result=await call(new URL('/v1/gym',env.OWNER_CORE_URL),{method:req.method,headers:{Authorization:req.headers.authorization,'Content-Type':'application/json'},body:req.method==='POST'?raw:undefined,signal:AbortSignal.timeout(30000),redirect:'error'});
-   const data=await result.json();if(!result.ok)fail(result.status,data.error||'Gym unavailable.');return data;
+   const g=owner(req);
+   const snap=()=>({brand:JSON.parse(one('SELECT brand FROM gyms WHERE id=?',g).brand),events:all('SELECT payload FROM events WHERE gym=? ORDER BY revision',g).map(row=>JSON.parse(row.payload)),now:new Date(Date.now()+14400000).toISOString()});
+   if(req.method==='GET')return snap();
+   if(req.method!=='POST')fail(405,'Unsupported method.');
+   if(typeof globalThis.bilvokOwnerValidate!=='function')fail(503,'Build the owner rules module before starting this service.');
+   return transact(()=>{
+    const state=snap();if(body.revision!==state.events.length)fail(409,'Refresh and review the updated gym.');
+    const result=JSON.parse(globalThis.bilvokOwnerValidate(json({...state,date:body.date,command:body.command})));
+    if(result.error)fail(400,result.error);
+    const event={at:state.now,command:result.command};run('INSERT INTO events VALUES(?,?,?)',g,state.events.length+1,json(event));state.events.push(event);return state;
+   });
   }
   if(path==='/v2/session'&&req.method==='POST'){
    if(!env.SUPABASE_URL||!env.SUPABASE_ANON_KEY)fail(503,'Member authentication is not configured.');

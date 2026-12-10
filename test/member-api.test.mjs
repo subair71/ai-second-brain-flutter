@@ -18,6 +18,12 @@ test('Member sessions, bookings, commerce and door passes remain tenant scoped',
  const server=http.createServer(api.handler).listen(0,'127.0.0.1');await once(server,'listening');
  t.after(async()=>{server.closeAllConnections();await new Promise(r=>server.close(r));db.close();});
  const request=async(path,token,body,headers={})=>{const r=await fetch('http://127.0.0.1:'+server.address().port+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...headers},body:body?JSON.stringify(body):undefined});return [r.status,await r.json()];};
+ const ownerState=(await request('/v1/gym',gym.owner))[1];
+ const add={revision:0,date:ownerState.now.slice(0,10),command:{op:'Add member',name:'Alex',phone:'1234567',plan:'Basic',branch:1}};
+ assert.equal((await request('/v1/gym',gym.owner,add))[0],200);
+ assert.equal((await request('/v1/gym',gym.owner,add))[0],409);
+ assert.equal((await request('/v1/gym',other.owner))[1].events.length,0);
+ assert.equal((await request('/v1/gym',gym.owner,{...add,revision:1,command:{...add.command,branch:5}}))[0],400);
  const login=async(uid)=>(await request('/v2/session',uid,{gym:gym.gym}))[1];
  const a=await login('member-a'),b=await login('member-b');
  assert.equal((await request('/v2/member',gym.owner))[0],401);

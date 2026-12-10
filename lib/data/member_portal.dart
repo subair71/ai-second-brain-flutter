@@ -160,6 +160,7 @@ class MemberPortal extends ChangeNotifier {
             },
         ],
         'steps': 6812,
+        'stepsDay': today,
         'sets': [
           {'name': 'Bench Press', 'day': past(3), 'kg': 80, 'reps': 5},
           {'name': 'Barbell Back Squat', 'day': past(5), 'kg': 120, 'reps': 5},

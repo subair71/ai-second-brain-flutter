@@ -1,3 +1,4 @@
+import 'package:health/health.dart' as fitness;
 import 'dart:async';
 import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';

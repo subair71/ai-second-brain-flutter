@@ -24,6 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - run: mkdir -p build/server && dart compile js -O2 server/owner_rules.dart -o build/server/owner_rules.js
       - run: node --test test/*.mjs
       - run: python3 tools/check.py
       - run: python3 tools/mobile.py

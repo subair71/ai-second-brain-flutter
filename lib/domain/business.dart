@@ -7,7 +7,7 @@ enum Sector {
  consultancy('Business Consultancy','Gulf Advisory','Leads, cases, licences & visas','12 client accounts',[Measure.cases,Measure.completed,Measure.pending,Measure.hours,Measure.sales]),
  grocery('Grocery','Olive Market','POS, inventory, expiry & deliveries','12 grocery items',[Measure.sales,Measure.orders,Measure.stock,Measure.low,Measure.units,Measure.expiry]),
  hotel('Hotel','Cove Hotel','Rooms, guests, dining & housekeeping','24 rooms',[Measure.occupied,Measure.vacant,Measure.arrivals,Measure.departures,Measure.occupancy,Measure.sales]),
- gym('Gym','Pulse Fitness','Members, attendance & fees','500 members',[]);
+ gym('Gym','Pulse Fitness','Members, attendance & fees across 3 branches','1,500 members',[]);
  final String title,company,subtitle,headline;
  final List<Measure> special;
  const Sector(this.title,this.company,this.subtitle,this.headline,this.special);
@@ -121,7 +121,7 @@ class WorkQuery extends GymRequest {
 }
 extension ReportLabels on GymReport {
  String get heading=>switch(request){WorkQuery q=>q.measure.title,_=>request.topic.title};
- String get business=>switch(request){WorkQuery q=>q.sector.title,_=>'Gym'};
+ String get business=>switch(request){WorkQuery q=>q.sector.title,_=>branch==null?'Gym':'Gym · ${branch!.title}'};
 }
 WorkQuery? localWork(Sector s,String text,WorkQuery? previous){
  final v=text.toLowerCase();

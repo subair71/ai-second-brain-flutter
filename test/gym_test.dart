@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:second_brain/domain/gym.dart';
 import 'package:second_brain/domain/models.dart';
 import 'package:second_brain/data/gym_ai.dart';
+import 'package:second_brain/data/desk.dart';
+import 'package:second_brain/domain/business.dart';
 import 'package:second_brain/data/gym_output.dart';
 import 'package:second_brain/data/gym_demo.dart';
 import 'package:second_brain/presentation/app.dart';
@@ -27,6 +29,63 @@ void main(){
    expect(db.report(const GymRequest(GymTopic.attendance,'year',period:'year',group:'day'),day).rows.length,365);
    expect(demo(GymTopic.growth).bars.length,6);
    expect(demo(GymTopic.profit).amount,demo(GymTopic.payments).amount!-demo(GymTopic.expenses).amount!);
+ });
+ test('Branch files isolate member edits and retain the active branch on reports',(){
+   final dir=Directory.systemTemp.createTempSync();
+   final previousDirectory=demoDirectory;
+   demoDirectory=dir.path;
+   final locations=[for(final branch in GymBranch.values)DemoGym(branch:branch)];
+   try{
+     for(final location in locations){
+       final roster=location.report(const GymRequest(GymTopic.members,'Roster'),day);
+       expect(roster.rows.length,500);
+       expect(roster.branch,location.branch);
+       expect(roster.business,contains(location.branch.title));
+     }
+     locations[1].apply(day,'Add member',name:'Branch Test',note:'5550000');
+     expect(locations.first.list(day,search:'Branch Test'),isEmpty);
+     expect(locations.last.list(day,search:'Branch Test'),isEmpty);
+     locations[1].close();
+     expect(locations[1].list(day,search:'Branch Test').single['id'],501);
+     final people=locations.map((location)=>location.list(day,search:'#105').single['phone']);
+     expect(people.toSet().length,GymBranch.values.length);
+   }finally{
+     for(final location in locations){location.close();}
+     demoDirectory=previousDirectory;
+     dir.deleteSync(recursive:true);
+   }
+ });
+ test('Two-year attendance uses calendar dates without changing one-year business reports',(){
+   final request=localGym('Attendance for the last 24 months',null)!;
+   expect(request.period,'twoYears');
+   final start=dayKey(historyStart(day,months:gymHistoryMonths));
+   final report=db.report(GymRequest(request.topic,request.words,period:request.period,group:'day'),day);
+   expect(report.rows.first.label,start);
+   expect(report.rows.last.label,dayKey(day));
+   expect(report.rows.length,day.difference(historyStart(day,months:24)).inDays+1);
+   expect(()=>datesFor(WorkQuery(Sector.cleaning,Measure.bookings,'24 months',period:'twoYears'),day),throwsException);
+ });
+ test('Existing daily snapshot backfills old dates while preserving today’s edits',(){
+   final dir=Directory.systemTemp.createTempSync();
+   final previousDirectory=demoDirectory;
+   demoDirectory=dir.path;
+   final legacy=DemoGym();
+   try{
+     legacy.apply(day,'Add member',name:'Carry Forward',note:'5550001');
+     final store=legacy.open(day),cutoff=dayKey(historyStart(day));
+     store.execute('PRAGMA query_only=OFF');
+     for(final table in ['days','visits','pt_sessions','costs','events','bills']){
+       store.execute('DELETE FROM $table WHERE dt<?',[cutoff]);
+     }
+     legacy.close();
+     expect(legacy.list(day,search:'Carry Forward').single['id'],501);
+     final first=dayKey(historyStart(day,months:24));
+     expect(legacy.open(day).select('SELECT min(dt) AS first FROM days').single['first'],first);
+     final classes=legacy.report(GymRequest(GymTopic.classes,'Older classes',period:'custom',start:first),day);
+     expect(classes.rows.length,2);
+   }finally{
+     legacy.close();demoDirectory=previousDirectory;dir.deleteSync(recursive:true);
+   }
  });
  test('Specific registration, Malayalam follow-up and PDF',(){
    final q=localGym('റജിസ്റ്റർ നമ്പർ 105 ഈ ആഴ്ച വന്നിട്ടുണ്ടോ?',null)!;
@@ -104,8 +163,8 @@ void main(){
      router.currentState!.pop();await tester.pumpAndSettle();
      router.currentState!.pop();await tester.pumpAndSettle();
    }
-   await tester.scrollUntilVisible(find.text('Gym'),130,scrollable:find.byType(Scrollable).first);await tester.pumpAndSettle();
-   await tester.tap(find.text('Gym'));
+   await tester.scrollUntilVisible(find.text('Gym Assistant & Desk'),130,scrollable:find.byType(Scrollable).first);await tester.pumpAndSettle();
+   await tester.tap(find.text('Gym Assistant & Desk'));
    await capture('gym-chat');
    await tester.tap(find.text('Member desk'));await capture('member-desk');
    await tester.tap(find.text('Add member'));await tester.pumpAndSettle();

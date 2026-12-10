@@ -1,0 +1,5 @@
+analyzer:
+  exclude:
+    # The browser adapter templates are assembled into an independent Flutter package.
+    - tools/webdemo/**
+    - web_target/**

@@ -30,6 +30,12 @@ Choose **Get started → Use local mode** to start without service credentials. 
 
 The project uses ProviderScope overrides for injection. Business state and screen selections live in Riverpod. Flutter hooks own disposable text controllers and timers. The domain has no package imports. Replace Store, Intelligence, Alarms, Plans and Identity through the corresponding providers. The node gateway only handles network calls. It does not serve a user interface.
 
+## Gym workspace
+
+Open **Bilvok AI → Gym** for Pulse Fitness. Select a branch or use the owner’s combined view. The sample includes members, attendance, renewals, fees, classes, payroll, inventory and reports. **Voice** supports Malayalam and English questions, follow-ups, spoken answers and reviewed changes. Audio requires microphone access and a Gemini key. **More** includes additional operations and role previews.
+
+**Bilvok AI → Gym Assistant & Desk** opens a separate training dataset with 500 members per branch and 24 months of history. Open **Member desk** to manage visits, balances, plan changes and personal training. Its branch selector also scopes the assistant’s reports and conversation. Both gym demos keep sample changes for the current day.
+
 ## Direct Gemini demo
 
 Open Home → initials → Settings → Gemini API key. Paste your own key from https://aistudio.google.com/apikey and tap **Test & save**. The test sends a short synthetic prompt to Google and uses API quota. The key is stored in platform secure storage only after a valid response. Replace it here or use **Remove key**. Removing the key from this device does not revoke it in Google AI Studio.

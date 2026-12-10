@@ -6,10 +6,20 @@ import 'desk.dart';
 import '../domain/business.dart';
 class DemoGym with Desk implements GymData{
  final bool persistent;
- DemoGym({this.persistent=false});
+ final GymBranch branch;
+ DemoGym({this.persistent=false,this.branch=GymBranch.dubaiMarina});
  @override Sector get sector=>Sector.gym;
  @override Database open(DateTime day){
-   if(_db==null||(!persistent&&_day!=dayKey(day))){close();_db=openSnapshot(sector,day,()=>seedGym(day),persistent:persistent);_day=dayKey(day);}
+   if(_db==null||(!persistent&&_day!=dayKey(day))){
+     close();
+     final db=openSnapshot(sector,day,()=>seedGym(day,branch:branch),
+       persistent:persistent,namespace:branch==GymBranch.dubaiMarina?'':branch.name);
+     try{
+       extendGymHistory(db,branch:branch);
+     }catch(_){db.dispose();rethrow;}
+     _db=db;
+     _day=dayKey(day);
+   }
    return _db!;
  }
  Database? _db;
@@ -19,7 +29,7 @@ class DemoGym with Desk implements GymData{
    final today=dayKey(day);
    final db=open(day);
    final t=q.topic,ml=q.malayalam;
-   final (from,to)=datesFor(q,day);
+   final (from,to)=datesFor(q,day,historyMonths:gymHistoryMonths);
    final lo=dayKey(from),hi=dayKey(to);
    final span=lo==hi?lo:'$lo - $hi';
    final member=q.member.trim().replaceFirst(RegExp(r'^#'),'');
@@ -57,14 +67,14 @@ class DemoGym with Desk implements GymData{
      if(m==null)throw Exception('Enter a member number for the pass.');
      final active=(m['expires'] as String).compareTo(today)>=0;
      final code=active?'Active':'Expired';
-     return GymReport(q,today,[(label:'Member',value:who),(label:'Plan',value:m['plan'] as String),(label:'Valid until',value:m['expires'] as String),(label:'Status',value:code)],who,ml?'$who അംഗത്വ പാസ്. $code.':'$who. $code until ${m["expires"]}.','Demo membership pass');
+     return GymReport(q,today,[(label:'Member',value:who),(label:'Plan',value:m['plan'] as String),(label:'Valid until',value:m['expires'] as String),(label:'Status',value:code)],who,ml?'$who അംഗത്വ പാസ്. $code.':'$who. $code until ${m["expires"]}.','Demo membership pass',branch:branch);
    }
    if(t==GymTopic.profile){
      if(m==null)throw Exception('Please specify a member number.');
      final last=db.select('SELECT max(dt) AS lastDay FROM visits WHERE id=?',[m['id']]).first['lastDay'];
      final bal=db.select('SELECT coalesce(sum(amount-paid),0) AS due FROM bills WHERE id=?',[m['id']]).first['due'];
      final rows=<GymRow>[for(final k in ['phone','trainer','plan','joined','expires'])(label:k,value:'${m[k]}'),(label:'Last visit',value:'${last??"None"}'),(label:'Balance',value:'AED $bal')];
-     return GymReport(q,today,rows,who,ml?'$who. പരിശീലകൻ ${m["trainer"]}. ബാക്കി $bal ദിർഹം.':'$who. Trainer ${m["trainer"]}. Balance AED $bal.','Member profile');
+     return GymReport(q,today,rows,who,ml?'$who. പരിശീലകൻ ${m["trainer"]}. ബാക്കി $bal ദിർഹം.':'$who. Trainer ${m["trainer"]}. Balance AED $bal.','Member profile',branch:branch);
    }
    var source='members m',date='m.joined',label="printf('#%03d ',m.id)||m.name",value='m.plan',amount='1',hour="''";
    var group=q.group;
@@ -183,6 +193,6 @@ class DemoGym with Desk implements GymData{
      reply+=' $names${rows.length>3?" …":"."}';
    }
    if(result.length>limit)reply+=' Showing the first $limit results.';
-   return GymReport(q,stamp,rows,metric,reply,fee?'Latest fee status':caption,bars:grouped?bars:const [],amount:money?total:null);
+   return GymReport(q,stamp,rows,metric,reply,fee?'Latest fee status':caption,bars:grouped?bars:const [],amount:money?total:null,branch:branch);
  }
 }

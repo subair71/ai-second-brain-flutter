@@ -9,10 +9,15 @@ import 'package:path_provider/path_provider.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import '../domain/models.dart';
+import 'session_microphone.dart';
 
-class Device {
+class Device implements MicrophoneInput {
   AudioRecorder? _recorder;
   AudioRecorder get recorder=>_recorder??=AudioRecorder();
+  late final sessionMic = SessionMicrophone(this);
+  Stream<double> get levels => recorder.onAmplitudeChanged(const Duration(milliseconds:120))
+      .map((sample) => ((sample.current + 60) / 60).clamp(0.0,1.0).toDouble());
+  Future<void> discard() => recorder.cancel();
   AudioPlayer? _player;
   AudioPlayer get player=>_player??=AudioPlayer();
   Future<bool> verify()=>LocalAuthentication().authenticate(localizedReason:'Unlock your Second Brain workspace',
@@ -29,7 +34,7 @@ class Device {
   Future<void> start()async{
     if(!await recorder.hasPermission())throw Exception('Allow microphone access in system settings.');
     final dir=await getTemporaryDirectory();
-    await recorder.start(const RecordConfig(encoder:AudioEncoder.wav,sampleRate:16000,numChannels:1),path:'${dir.path}/brain.wav');
+    await recorder.start(const RecordConfig(encoder:AudioEncoder.wav,sampleRate:16000,numChannels:1),path:'${dir.path}/brain-${newId()}.wav');
   }
   Future<Attachment> stop()async{
     final path=await recorder.stop();

@@ -11,7 +11,7 @@ Widget gap([double size=16])=>SizedBox(height:size);
 Widget wide([double size=11])=>SizedBox(width:size);
 Widget icon(String name,[double size=21,Color color=ink])=>SvgPicture.asset('assets/icons/$name.svg',height:size,width:size,
  colorFilter:ColorFilter.mode(color,BlendMode.srcIn));
-Widget orb(double size)=>Image.asset('assets/orb.png',height:size,width:size,fit:BoxFit.contain,filterQuality:FilterQuality.high);
+Widget orb(double size)=>RepaintBoundary(child:Image.asset('assets/orb.png',height:size,width:size,fit:BoxFit.contain,filterQuality:FilterQuality.medium));
 Widget txt(String t,{double size=15,Color color=ink,bool bold=false,bool center=false,int? lines,double? spacing})=>
  Text(t,maxLines:lines,overflow:lines==null?null:TextOverflow.ellipsis,textAlign:center?TextAlign.center:TextAlign.start,
  style:TextStyle(fontSize:size,color:color,fontWeight:bold?FontWeight.w600:FontWeight.w400,letterSpacing:spacing??(size>=22 ? -0.85 : -0.1),height:size>=22?1.18:1.45));
@@ -83,11 +83,11 @@ Widget nav(int active)=>Container(padding:const EdgeInsets.fromLTRB(10,11,10,12)
  child:SafeArea(top:false,child:Row(children:[for(final n in [(9,'House','Home'),(21,'Layers','Memories'),(12,'Plus',''),(29,'Sparkles','Ask AI'),(33,'Bell','Reminders')])
  Expanded(child:press(n.$1==12?Center(heightFactor:1,child:Container(width:54,height:54,alignment:Alignment.center,decoration:BoxDecoration(color:purple,borderRadius:BorderRadius.circular(20)),
  child:icon('Plus',25,white))):col([icon(n.$2,23,active==n.$1?purple:muted),gap(4),FittedBox(fit:BoxFit.scaleDown,child:txt(n.$3,size:11,color:active==n.$1?purple:muted,bold:active==n.$1))],center:true),()=>go(n.$1)))])));
-Widget frame(List<Widget> body,{Widget? bottom,int? tab,bool dark=false})=>AnnotatedRegion<SystemUiOverlayStyle>(
+Widget frame(List<Widget> body,{int rowCount=0,IndexedWidgetBuilder? rowBuilder,Widget? bottom,int? tab,bool dark=false})=>AnnotatedRegion<SystemUiOverlayStyle>(
  value:dark?SystemUiOverlayStyle.light:SystemUiOverlayStyle.dark,child:Scaffold(backgroundColor:dark?ink:paper,
  bottomNavigationBar:tab==null?null:nav(tab),body:Container(decoration:BoxDecoration(gradient:dark?night:day),
  child:SafeArea(bottom:tab==null,child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:560),child:Column(children:[
- Expanded(child:ListView(padding:const EdgeInsets.fromLTRB(22,16,22,22),children:body)),
+ Expanded(child:ListView.builder(padding:const EdgeInsets.fromLTRB(22,16,22,22),itemCount:body.length+rowCount,itemBuilder:(context,i)=>i<body.length?body[i]:rowBuilder!(context,i-body.length))),
  if(bottom!=null)Padding(padding:const EdgeInsets.fromLTRB(22,6,22,20),child:bottom)])))))));
 Widget wave([int count=35])=>SizedBox(height:48,child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
  for(var i=0;i<count;i++)Flexible(child:Container(width:3,height:5+40*(math.sin(i*.88)*math.cos(i*.22)).abs(),

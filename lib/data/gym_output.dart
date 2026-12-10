@@ -7,14 +7,24 @@ import '../domain/models.dart';
 
 class GymSpeaker{
  final _tts=FlutterTts();
+ int _utterance=0;
  Future<void> speak(GymReport r)=>sayText(r.reply,r.request.malayalam);
- Future<void> sayText(String words,bool ml)async{
+ Future<void> sayText(String words,bool ml)=>speakLocale(words,ml?'ml-IN':'en-IN');
+ Future<void> speakLocale(String words,String lang)async{
+   final current=++_utterance;
    await _tts.stop();
-   await _tts.setLanguage(ml?'ml-IN':'en-IN');
+   if(current!=_utterance)return;
+   await _tts.awaitSpeakCompletion(true);
+   await _tts.setLanguage(lang);
    await _tts.setSpeechRate(0.46);
-   await _tts.speak(words);
+   if(current!=_utterance)return;
+   final result=await _tts.speak(words);
+   if(current==_utterance&&result==0)throw StateError('Speech playback failed.');
  }
- Future<void> stop()async{try{await _tts.stop();}catch(_){}}
+ Future<void> stop()async{
+   _utterance++;
+   try{await _tts.stop();}catch(_){}
+ }
 }
 Future<Attachment> gymPdf(GymReport r)async{
  final doc=pw.Document();
@@ -34,7 +44,7 @@ Future<Attachment> gymPdf(GymReport r)async{
      pw.Container(color:ink,padding:const pw.EdgeInsets.all(11),child:pw.Text('${r.caption}    /    ${r.metric}',style:pw.TextStyle(color:PdfColors.white,fontSize:14))),
      if(r.request.topic==GymTopic.pass)...[
        pw.SizedBox(height:22),
-       pw.Center(child:pw.BarcodeWidget(barcode:pw.Barcode.qrCode(),data:'BILVOK-DEMO|${r.metric.split(" ").first}|$validUntil',width:140,height:140)),
+       pw.Center(child:pw.BarcodeWidget(barcode:pw.Barcode.qrCode(),data:'BILVOK-DEMO|${r.branch?.name ?? 'dubaiMarina'}|${r.metric.split(" ").first}|$validUntil',width:140,height:140)),
        pw.SizedBox(height:22)],
      if(chunk.isEmpty)pw.Text('No matching records.'),
      for(final e in chunk.asMap().entries)pw.Container(padding:const pw.EdgeInsets.all(8),color:e.key.isEven?PdfColor.fromHex('#F2F0FC'):PdfColors.white,

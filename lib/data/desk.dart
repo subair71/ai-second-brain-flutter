@@ -4,10 +4,11 @@ import '../domain/business.dart';
 import '../domain/gym.dart';
 
 String? demoDirectory;
-Database openSnapshot(Sector s,DateTime day,Database Function() seed,{bool persistent=false}){
+Database openSnapshot(Sector s,DateTime day,Database Function() seed,{bool persistent=false,String namespace=''}){
  final root=demoDirectory;
  if(root==null)return seed();
- final path='$root/bilvok-${persistent?"live":"demo"}-${s.name}.db';
+ final suffix=namespace.isEmpty?'':'-$namespace';
+ final path='$root/bilvok-${persistent?"live":"demo"}-${s.name}$suffix.db';
  if(File(path).existsSync()){
    final old=sqlite3.open(path);
    try{
@@ -32,9 +33,35 @@ Database openSnapshot(Sector s,DateTime day,Database Function() seed,{bool persi
 }
 
 typedef DeskRow=Map<String,dynamic>;
+bool matchesMemberQueue(DeskRow row,GymTopic queue,String today,String end){
+ return switch(queue){
+   GymTopic.inside=>row['inside']==1,
+   GymTopic.dues=>(row['due'] as int)>0,
+   GymTopic.expired=>(row['expires'] as String).compareTo(today)<0,
+   GymTopic.expiring=>(row['expires'] as String).compareTo(today)>0&&(row['expires'] as String).compareTo(end)<=0,
+   _=>throw ArgumentError.value(queue,'queue'),
+ };
+}
 mixin Desk {
+ final _changeListeners=<void Function()>{};
+ void Function() onChange(void Function() listener){
+   _changeListeners.add(listener);
+   return ()=>_changeListeners.remove(listener);
+ }
+
  Database open(DateTime day);
  Sector get sector;
+ ({int inside,int expiring,int expired,int dues}) gymQueueCounts(DateTime day){
+   final today=dayKey(day),end=dayKey(dateOnly(day).add(const Duration(days:7)));
+   final row=open(day).select("""
+     SELECT (SELECT count(DISTINCT id) FROM visits WHERE dt=? AND departed IS NULL) AS inside,
+       (SELECT count(*) FROM members WHERE expires>? AND expires<=?) AS expiring,
+       (SELECT count(*) FROM members WHERE expires<?) AS expired,
+       (SELECT count(DISTINCT id) FROM bills WHERE amount>paid) AS dues
+     """,[today,today,end,today]).single;
+   return (inside:row['inside'] as int,expiring:row['expiring'] as int,
+     expired:row['expired'] as int,dues:row['dues'] as int);
+ }
  List<DeskRow> listGymItems(DateTime day,String kind,{String search=''}) {
    final db=open(day);
    final dt=dayKey(day);
@@ -49,7 +76,7 @@ mixin Desk {
    }
    return db.select('SELECT rowid AS id,dt,kind,label AS name,details FROM events WHERE dt=? AND kind=? AND instr(lower(label||" "||details),lower(?))>0 ORDER BY rowid DESC'.replaceAll('"',"'"),[dt,kind,search]).map((r)=>Map<String,dynamic>.from(r)).toList();
  }
- List<DeskRow> list(DateTime day,{Measure? module,String search=''}) {
+ List<DeskRow> list(DateTime day,{Measure? module,String search='',GymTopic? memberQueue}) {
    final db=open(day);
    final dt=dayKey(day);
    if(module!=null){
@@ -57,9 +84,22 @@ mixin Desk {
      return db.select('SELECT rowid AS id,* FROM tickets WHERE kind=? AND instr(lower(subject||" "||note||" "||stage),lower(?))>0 ORDER BY dt DESC,rowid DESC'.replaceAll('"',"'"),[module.name,search]).map((r)=>Map<String,dynamic>.from(r)).toList();
    }
    if(sector==Sector.gym){
-     return db.select("""SELECT m.*,coalesce((SELECT sum(amount-paid) FROM bills b WHERE b.id=m.id),0) AS due,
-       EXISTS(SELECT 1 FROM visits v WHERE v.id=m.id AND v.dt=? AND departed IS NULL) AS inside
-       FROM members m WHERE instr(lower(m.name||' '||m.phone||' '||m.trainer),lower(?))>0 OR CAST(m.id AS TEXT)=? ORDER BY id""",[dt,search,search.replaceAll('#','')]).map((r)=>Map<String,dynamic>.from(r)).toList();
+     final filters=<String>[];
+     final args=<Object?>[dt];
+     if(search.isNotEmpty){
+       filters.add("(instr(lower(m.name||' '||m.phone||' '||m.trainer),lower(?))>0 OR CAST(m.id AS TEXT)=?)");
+       args.addAll([search,search.replaceFirst('#','')]);
+     }
+     final where=filters.isEmpty?'':'WHERE ${filters.join(' AND ')}';
+     final members=db.select("""
+       SELECT m.*,coalesce(b.balance,0) AS due,v.id IS NOT NULL AS inside
+       FROM members m
+       LEFT JOIN (SELECT id,sum(amount-paid) AS balance FROM bills WHERE amount>paid GROUP BY id) b ON b.id=m.id
+       LEFT JOIN (SELECT DISTINCT id FROM visits WHERE dt=? AND departed IS NULL) v ON v.id=m.id
+       $where ORDER BY m.id""",args).map((r)=>Map<String,dynamic>.from(r)).toList();
+     if(memberQueue==null)return members;
+     final end=dayKey(dateOnly(day).add(const Duration(days:7)));
+     return members.where((row)=>matchesMemberQueue(row,memberQueue,dt,end)).toList(growable:false);
    }
    return db.select("""SELECT rowid AS id,*,(SELECT price FROM rates WHERE rates.ref=ledger.ref) AS unitPrice FROM ledger WHERE dt=? AND instr(lower(item||' '||client||' '||person||' '||status||' '||ref),lower(?))>0 ORDER BY item,ref""",[dt,search]).map((r)=>Map<String,dynamic>.from(r)).toList();
  }
@@ -87,7 +127,28 @@ mixin Desk {
          exec('UPDATE tickets SET stage=? WHERE rowid=?',[action,id]);
        }
      }else if(sector==Sector.gym){
-       if(action=='Add event'||action=='Edit event'){
+       if(action=='Book PT session'){
+         final member=db.select('SELECT trainer,expires FROM members WHERE id=?',[id]);
+         check(member.isNotEmpty,'Choose a registered member.');
+         check((member.single['expires'] as String).compareTo(dt)>=0,'Renew the expired membership before booking.');
+         check(RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$').hasMatch(note),'Choose a valid start time.');
+         final minutes=int.parse(note.substring(0,2))*60+int.parse(note.substring(3));
+         check(minutes>=day.hour*60+day.minute&&minutes<=23*60+30,'Choose a 30-minute slot remaining today.');
+         final trainer=member.single['trainer'] as String;
+         final overlaps=db.select("""
+           SELECT 1 FROM pt_sessions WHERE dt=? AND status<>'Cancelled'
+           AND (member_id=? OR lower(trainer)=lower(?))
+           AND abs(CAST(substr(slot,1,2) AS INTEGER)*60+CAST(substr(slot,4,2) AS INTEGER)-?)<30
+           LIMIT 1""",[dt,id,trainer,minutes]);
+         check(overlaps.isEmpty,'This member or trainer already has a session at that time.');
+         exec("INSERT INTO pt_sessions(member_id,dt,trainer,slot,status) VALUES(?,?,?,?,'Scheduled')",[id,dt,trainer,note]);
+       }else if(action=='Complete PT session'||action=='Cancel PT session'){
+         final rows=db.select('SELECT slot,status FROM pt_sessions WHERE rowid=? AND dt=?',[id,dt]);
+         check(rows.isNotEmpty&&rows.single['status']=='Scheduled','This session is no longer scheduled.');
+         final completing=action=='Complete PT session';
+         check(!completing||(rows.single['slot'] as String).compareTo(hhmm)<=0,'The session has not started yet.');
+         exec('UPDATE pt_sessions SET status=? WHERE rowid=? AND dt=?',[completing?'Completed':'Cancelled',id,dt]);
+       }else if(action=='Add event'||action=='Edit event'){
          check(['classes','trials','leads'].contains(extra)&&name.isNotEmpty&&note.isNotEmpty,'Specify the event, name and time or details.');
          if(action=='Add event'){
            exec('INSERT INTO events VALUES(?,?,?,?)',[dt,extra,name,note]);
@@ -218,5 +279,6 @@ mixin Desk {
      }
      db.execute(preview?'ROLLBACK':'COMMIT');
    }catch(_){db.execute('ROLLBACK');rethrow;}finally{db.execute('PRAGMA query_only=ON');}
+   if(!preview){for(final listener in _changeListeners.toList()){listener();}}
  }
 }

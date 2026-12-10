@@ -30,6 +30,12 @@ jobs:
       - run: dart format lib test
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test --reporter expanded
+      - name: Save reference-screen previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: IronPulse-screen-previews
+          path: build/ironpulse/*.png
+          if-no-files-found: error
       - run: flutter build apk --debug
 
       - name: Verify APK content, identity and signature

@@ -228,6 +228,17 @@ extension _AccountPages on _MemberView {
           row('Refer & earn', 'rewards'),
           row('Gym store', 'store'),
           row('Settings', 'settings'),
+          btn('Log steps', () async {
+            final f = await form('Steps today', ['Steps']);
+            if (f != null) {
+              final n = int.tryParse(f['Steps']!);
+              ensure(
+                n != null && n >= 0 && n <= 150000,
+                'Enter a valid step count.',
+              );
+              await act('steps', {'value': n});
+            }
+          }),
           row('Help & support', 'support'),
         ]),
         if (m.sample) note('Sample gym · changes stay on this device.'),
@@ -304,6 +315,17 @@ extension _AccountPages on _MemberView {
             ),
             padding: EdgeInsets.zero,
           ),
+        btn('Log steps', () async {
+          final f = await form('Steps today', ['Steps']);
+          if (f != null) {
+            final n = int.tryParse(f['Steps']!);
+            ensure(
+              n != null && n >= 0 && n <= 150000,
+              'Enter a valid step count.',
+            );
+            await act('steps', {'value': n});
+          }
+        }),
         row('Help & support', 'support'),
         btn(m.sample ? 'Leave sample gym' : 'Log out', () async {
           if (logout != null) {
@@ -419,6 +441,14 @@ extension _AccountPages on _MemberView {
     }
     return [
       h('Help & Support'),
+      btn('Rate your last class', () async {
+        final f = await form('Class feedback', ['Stars (1–5)', 'Comment']);
+        if (f != null) {
+          final n = int.tryParse(f['Stars (1–5)']!);
+          ensure(n != null && n >= 1 && n <= 5, 'Choose 1–5 stars.');
+          await act('rating', {'stars': n, 'comment': f['Comment']});
+        }
+      }),
       eyebrow('FAQs'),
       for (final qa in [
         (

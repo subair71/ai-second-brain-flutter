@@ -25,6 +25,26 @@ extension _TrainingPages on _MemberView {
           ),
           dark: true,
         ),
+        btn('Create custom workout', () async {
+          final f = await form('Create workout', ['Name', 'Exercise']);
+          if (f != null && f.values.every((v) => v.isNotEmpty))
+            await act('customWorkout', {
+              'name': f['Name'],
+              'exercise': f['Exercise'],
+            });
+        }),
+        for (final w in (d['customWorkouts'] as List? ?? []))
+          surfaceCard(
+            actionRow(
+              w['name'],
+              () => open('session', {
+                'name': exercises.any((e) => e['name'] == w['exercise'])
+                    ? w['exercise']
+                    : exercises.first['name'],
+              }),
+              sub: w['exercise'],
+            ),
+          ),
         eyebrow('This week'),
         for (int i = 0; i < 7; i++)
           surfaceCard(
@@ -292,6 +312,13 @@ extension _TrainingPages on _MemberView {
             end: '+ 250 ml',
           ),
         ),
+        pairCards([
+          for (final key in ['protein', 'carbs', 'fat'])
+            (
+              key,
+              '${m.records('meals').where((v) => v['day'] == today).fold<int>(0, (s, v) => s + ((v[key] as num?)?.round() ?? 0))} g',
+            ),
+        ]),
         eyebrow("Today's meals"),
         for (final meal in m.items('meals'))
           surfaceCard(

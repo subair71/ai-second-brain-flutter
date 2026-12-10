@@ -50,6 +50,7 @@ class MemberPortal extends ChangeNotifier {
     String route, {
     MemberJson? body,
     String? token,
+    bool retry = true,
   }) async {
     final uri = Uri.parse(gymServer).resolve(route);
     if (uri.scheme != 'https')
@@ -70,6 +71,14 @@ class MemberPortal extends ChangeNotifier {
       throw const FormatException('Gym service unavailable.');
     }
     if (value.statusCode >= 400) {
+      if (value.statusCode == 401 &&
+          retry &&
+          token == null &&
+          route != '/v2/logout' &&
+          !sample) {
+        await open();
+        return _api(route, body: body, retry: false);
+      }
       if (value.statusCode == 409 && route == '/v2/action') await refresh();
       throw FormatException(doc['error'] ?? 'Gym request failed.');
     }
@@ -112,6 +121,7 @@ class MemberPortal extends ChangeNotifier {
       final now = DateTime.now();
       String past(int n) => fitnessDay(now.subtract(Duration(days: n)));
       data = {
+        'profileSet': true,
         'name': 'Subair K M',
         'id': 'IP-20431',
         'goal': 'Lose weight',
@@ -241,6 +251,15 @@ class MemberPortal extends ChangeNotifier {
             'text': args['text'],
             'at': DateTime.now().toIso8601String(),
           });
+        case 'steps':
+          d['steps'] = args['value'];
+          d['stepsDay'] = today;
+        case 'rating':
+          d['rating'] = args;
+        case 'customWorkout':
+          (d['customWorkouts'] ??= []).add(args);
+        case 'renewal':
+          d['autoRenew'] = args['enabled'] == true ? 'active' : 'off';
         case 'challenge':
           d['challenge'] = true;
         case 'read':
@@ -321,6 +340,30 @@ class MemberPortal extends ChangeNotifier {
   Future<String> pass() async => sample
       ? 'DEMO-${data['id']}-${DateTime.now().millisecondsSinceEpoch ~/ 30000}'
       : (await _api('/v2/pass', body: {}))['code'];
+  Future<MemberJson> voice(
+    String mime,
+    String data,
+    String question,
+    String reply,
+  ) => _api(
+    '/v2/voice',
+    body: {
+      'mime': mime,
+      'audio': data,
+      'previousQuestion': question,
+      'previousReply': reply,
+    },
+  );
+  Future<String?> renewal(bool enabled) async {
+    if (sample) {
+      await change('renewal', {'enabled': enabled});
+      return null;
+    }
+    final result = await _api('/v2/renewal', body: {'enabled': enabled});
+    await refresh();
+    return result['url'];
+  }
+
   Future<String> checkout(MemberJson order) async =>
       (await _api('/v2/checkout', body: order))['url'];
   Future<void> logout() async {

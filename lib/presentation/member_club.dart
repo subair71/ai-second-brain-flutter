@@ -357,6 +357,36 @@ extension _ClubPages on _MemberView {
           },
         ),
         row('Choose or renew a plan', 'plans'),
+        SwitchListTile(
+          title: const Text('Auto-renew membership'),
+          subtitle: Text(
+            m.sample
+                ? 'Sample billing preference'
+                : 'Requires authorization with the payment provider',
+          ),
+          value: [
+            'active',
+            'authenticated',
+            'created',
+          ].contains(d['autoRenew']),
+          onChanged: (enabled) => memberTry(ctx, () async {
+            if (!await confirm(
+              enabled
+                  ? 'Enable automatic renewal?'
+                  : 'Cancel automatic renewal?',
+              enabled
+                  ? 'Review and authorize the recurring charge in checkout.'
+                  : 'Future recurring charges will be cancelled.',
+            ))
+              return;
+            final url = await m.renewal(enabled);
+            if (url != null) {
+              final uri = Uri.parse(url);
+              ensure(uri.scheme == 'https', 'Invalid payment URL.');
+              await launchUrl(uri, mode: LaunchMode.externalApplication);
+            }
+          }),
+        ),
         eyebrow('History'),
         if (m.records('invoices').isEmpty) note('No settled payments yet.'),
         for (final i in m.records('invoices'))

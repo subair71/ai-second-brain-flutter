@@ -5,15 +5,15 @@ final bootProvider=FutureProvider<void>((_)=>loadDb());
 class WebApp extends ConsumerWidget{
  const WebApp({super.key});
  @override Widget build(BuildContext context,WidgetRef ref){
-   ref.read(bootProvider);
-  return MaterialApp(title:'Bilvok AI Voice',navigatorKey:router,scaffoldMessengerKey:messenger,debugShowCheckedModeBanner:false,
+
+  return MaterialApp(title:'Bilvok Gym',navigatorKey:router,scaffoldMessengerKey:messenger,debugShowCheckedModeBanner:false,
    theme:ThemeData(useMaterial3:true,fontFamily:'BrainSans',fontFamilyFallback:const ['Malayalam'],colorScheme:ColorScheme.fromSeed(seedColor:purple),scaffoldBackgroundColor:paper),
    builder:(context,child)=>Stack(children:[
     if(child!=null)child,
     Consumer(builder:(_,scope,child)=>scope.watch(jobProvider)?const Positioned.fill(child:ModalBarrier(dismissible:false,color:Color(0x22000000))):const SizedBox.shrink()),
     Consumer(builder:(_,scope,child)=>scope.watch(jobProvider)?const Center(child:CircularProgressIndicator()):const SizedBox.shrink())
    ]),
-   home:const BusinessHome());
+   home:const GymEntry());
  }
 }
 class GeminiDialog extends HookConsumerWidget{
@@ -34,7 +34,7 @@ class GeminiDialog extends HookConsumerWidget{
      const Text('Use a Google AI Studio key for voice and AI questions. The key lives in this tab until reload. Audio and requests go to Google and may use paid quota. Use sample data only.'),
      gap(),TextField(controller:input,autocorrect:false,enableSuggestions:false,obscureText:true,decoration:const InputDecoration(labelText:'Gemini API key')),
      if(error.value.isNotEmpty)txt(error.value,color:red),
-     gap(),small('You can explore all seven businesses and try sample reports without a key.')
+     gap(),small('Gym reports and forms also work without voice.')
    ]),actions:[
      if(store.token!=null)TextButton(onPressed:busy.value?null:(){store.remove();Navigator.pop(context);},child:const Text('Disconnect')),
      TextButton(onPressed:busy.value?null:()=>Navigator.pop(context),child:const Text('Close')),

@@ -21,6 +21,9 @@ import '../application/gym_providers.dart';
 import '../domain/business.dart';
 import '../domain/voice.dart';
 import '../data/session_microphone.dart';
+import '../domain/gym_workspace.dart';
+import '../data/gym_connection.dart';
+part 'gym_entry.dart';
 part 'club.dart';
 part 'business.dart';
 part 'desk.dart';
@@ -66,32 +69,10 @@ void openTask([Reminder? t]){
 class BrainApp extends ConsumerWidget {
   const BrainApp({super.key});
   @override Widget build(BuildContext context,WidgetRef ref){
-    final entry=ref.watch(entryProvider);
-    final locked=ref.watch(lockedProvider);
-    final alarm=ref.watch(tappedAlarm);
-    if(!locked&&entry.hasValue&&alarm!=null){
-      WidgetsBinding.instance.addPostFrameCallback((_){
-        ref.read(tappedAlarm.notifier).state=null;
-        if(alarm=='brief'){go(10);return;}
-        final item=ref.read(workspaceProvider).task(alarm);
-        if(item!=null)go(38,item);
-      });
-    }
     return MaterialApp(navigatorKey:router,scaffoldMessengerKey:messenger,debugShowCheckedModeBanner:false,
       theme:ThemeData(useMaterial3:true,fontFamily:'BrainSans',colorScheme:ColorScheme.fromSeed(seedColor:purple),
         scaffoldBackgroundColor:paper,textTheme:ThemeData.light().textTheme.apply(fontFamily:'BrainSans',bodyColor:ink,displayColor:ink)),
-      builder:(context,child)=>Stack(children:[
-        if(child!=null)child,
-        if(locked)Material(color:paper,child:Center(child:Padding(padding:const EdgeInsets.all(28),child:Column(mainAxisSize:MainAxisSize.min,children:[
-          orb(180),title('Workspace locked'),gap(24),button('Unlock',()=>run(ref,()async{
-            if(await ref.read(deviceProvider).verify())ref.read(lockedProvider.notifier).state=false;
-          }),icon:'Fingerprint')
-        ])))),
-        if(ref.watch(jobProvider))const Positioned.fill(child:ColoredBox(color:Color(0x33000000),child:Center(child:CircularProgressIndicator())))
-      ]),
-      home:entry.when(loading:()=>const Scaffold(body:Center(child:CircularProgressIndicator())),
-        error:(e,_)=>Scaffold(body:Center(child:TextButton(onPressed:()=>ref.invalidate(entryProvider),child:const Text('Unable to open workspace. Retry')))),
-        data:(id)=>screen(id)));
+      title:'Bilvok Gym',home:const GymEntry());
   }
 }
 

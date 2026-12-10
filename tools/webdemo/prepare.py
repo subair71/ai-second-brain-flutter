@@ -12,12 +12,12 @@ def between(s,a,b,new=''):return s[:s.index(a)]+new+s[s.index(b,s.index(a)):]
 # This assembled package must be analyzed independently of the source templates.
 put('analysis_options.yaml', 'analyzer: {}\n')
 shutil.copytree('assets',out/'assets',dirs_exist_ok=True)
-for p in ['domain/club','presentation/club','application/club_service','domain/models','domain/voice','domain/business','domain/gym','data/review','data/voice_ai','data/gym_ai','data/business_ai','application/gym_providers','application/desk_filters','data/session_microphone','presentation/desk','presentation/gym_overview','presentation/gym_voice','presentation/voice_session']:
+for p in ['domain/club','domain/gym_workspace','data/gym_connection','presentation/gym_entry','presentation/club','application/club_service','domain/models','domain/voice','domain/business','domain/gym','data/review','data/voice_ai','data/gym_ai','data/business_ai','application/gym_providers','application/desk_filters','data/session_microphone','presentation/desk','presentation/gym_overview','presentation/gym_voice','presentation/voice_session']:
  copy('lib/'+p+'.dart')
 put('pubspec.yaml',between(get('pubspec.yaml'),'  path_provider:','dev_dependencies:',"""  sqlite3: 2.7.5
   pdf: 3.11.3
   image: 4.5.4
-  http: ^1.3.0
+  flutter_secure_storage: ^9.2.4
 """).replace('    - family: BrainSans','    - family: Malayalam\n      fonts:\n        - asset: assets/Malayalam.ttf\n    - family: BrainSans').replace('    - assets/copyright','    - assets/Malayalam-OFL.txt\n    - assets/copyright'))
 for x in ['desk','business_store','gym_demo','gym_seed']:
  p='lib/data/'+x+'.dart'

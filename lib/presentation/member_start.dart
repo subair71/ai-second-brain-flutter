@@ -14,7 +14,7 @@ class MemberStart extends HookWidget {
     final create = useState(false),
         demo = useRef(false),
         model = useState<MemberPortal?>(null),
-        step = useState(0);
+        step = useState(0), enrollmentVersion=useState(0);
     Future<void> open(bool sample, [String previewRole = 'member']) async {
       if (busy.value) return;
       busy.value = true;
@@ -45,8 +45,10 @@ class MemberStart extends HookWidget {
       Future<void> boot() async {
         await Future<void>.delayed(const Duration(milliseconds: 450));
         if (!valid) return;
-        page.value = 'intro';
         try {
+          await restoreEnrollment();
+          if(!valid)return;
+          page.value = enrollmentVersion.value==0?'intro':'login';
           if (liveGymConfigured) {
             await initGymIdentity();
             if (!valid) return;
@@ -61,7 +63,7 @@ class MemberStart extends HookWidget {
             });
           }
         } catch (e) {
-          if (valid) message.value = cleanError(e);
+          if (valid) {page.value='login';message.value = cleanError(e);}
         }
       }
 
@@ -70,7 +72,7 @@ class MemberStart extends HookWidget {
         valid = false;
         auth?.cancel();
       };
-    }, []);
+    }, [enrollmentVersion.value]);
     Future<void> work(Future<void> Function() fn) async {
       if (busy.value) return;
       busy.value = true;
@@ -90,18 +92,41 @@ class MemberStart extends HookWidget {
       await work(() async {
         if (!liveGymConfigured)
           throw const FormatException(
-            'Live sign-in needs a configured gym server. Explore the sample gym below.',
+            'Choose Connect your gym and enter the invitation link, or explore the sample gym.',
           );
         await initGymIdentity();
         await fn(sb.Supabase.instance.client.auth);
       });
-      if (liveGymConfigured &&
+      if (gymIdentityInitialized &&
           context.mounted &&
           model.value == null &&
           sb.Supabase.instance.client.auth.currentSession != null)
         await open(false);
     }
 
+    Future<void> enrollment() async {
+      if(liveGymConfigured){
+        final yes=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:Text('Disconnect $joinedName?'),actions:[
+          TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),
+          FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Disconnect'))]));
+        if(yes==true)await work(() async {await forgetEnrollment();if(context.mounted)enrollmentVersion.value++;});
+        return;
+      }
+      String invite='';
+      final input=await showDialog<String>(context:context,builder:(c)=>AlertDialog(title:const Text('Connect your gym'),
+        content:TextField(autocorrect:false,keyboardType:TextInputType.url,onChanged:(v)=>invite=v,decoration:const InputDecoration(labelText:'Gym invitation link',hintText:'https://…/join/…')),
+        actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,invite),child:const Text('Find gym'))]));
+      if(input==null||!context.mounted)return;
+      await work(() async {
+        final info=await resolveGymInvite(input);if(!context.mounted)return;
+        final yes=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:Text("Connect to ${info['name']}?"),
+          content:Text("Gym server: ${info['server']}\nSign-in service: ${info['identity']}"),actions:[
+          TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),
+          FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Connect'))]));
+        if(yes!=true)return;
+        await saveEnrollment(info);if(context.mounted)enrollmentVersion.value++;
+      });
+    }
     Future<void> logout() async {
       await model.value?.logout();
       if (context.mounted) {
@@ -390,6 +415,8 @@ class MemberStart extends HookWidget {
                   icon: const Icon(Icons.fitness_center),
                   label: const Text('Explore sample gym'),
                 ),
+                if(!fixedGymBuild) TextButton.icon(onPressed:busy.value?null:enrollment,icon:const Icon(Icons.link),
+                  label:Text(liveGymConfigured?'Disconnect $joinedName':'Connect your gym')),
                 TextButton(
                   onPressed: busy.value ? null : owner,
                   child: const Text('Owner setup'),

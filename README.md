@@ -19,6 +19,8 @@ The Android build installs as Ultimate Fitness (`com.bilvok.ultimatefitness`). O
 | Admin | Staff tools, member directory, support replies and gym announcements |
 | Owner | Admin tools, settled revenue, role assignment and the full owner desk |
 
+To use the distributed APK with a live backend, set `SUPABASE_ANON_KEY` on Node to your Supabase public **publishable** key, then give the gym the link `https://YOUR_API_HOST/join/GYM_ID`. In the app, paste this into **Connect your gym** and confirm the server and sign-in service. The Android build uses `com.bilvok.ultimatefitness://login-callback` for OAuth. Sign out and disconnect to switch gyms. Fixed white-label builds can also use the build defines below.
+
 For first-time owner setup, sign in, finish the member profile and choose **Profile → Activate owner account** with that gym’s private provisioning key. A server operator can also run `node server/member.mjs grant-owner GYM_ID MEMBER_ID`. Once a colleague has signed in to the gym, the owner can open their account on the Owner dashboard and assign Member, Staff or Admin. The server verifies each privileged request against the current role and tenant, including requests from previously issued sessions. Role changes are recorded in SQLite. The sample role picker only operates on local fixtures.
 
 ## Node.js backend

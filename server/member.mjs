@@ -136,6 +136,15 @@ export function service(db,env=process.env,call=fetch){
  }
  async function dispatch(req,body,raw){
   const path=new URL(req.url,'http://localhost').pathname;
+  if(path.startsWith('/v2/join/')&&req.method==='GET'){
+   const gym=path.slice('/v2/join/'.length);
+   const row=one('SELECT brand FROM gyms WHERE id=?',gym);
+   if(!row)fail(404,'Unknown gym invitation.');
+   const publishable=env.SUPABASE_ANON_KEY??'';
+   if(!/^sb_publishable_[A-Za-z0-9_-]+$/.test(publishable)||!env.SUPABASE_URL?.startsWith('https://'))
+    fail(503,'The gym must configure a public mobile sign-in key.');
+   return {gym,name:JSON.parse(row.brand).name,identity:env.SUPABASE_URL,publishable};
+  }
   if(path==='/health'&&req.method==='GET')return {ok:one('SELECT 1 as ok').ok===1};
   if(path==='/v1/gym'){
    const g=operator(req,['owner']).gym;

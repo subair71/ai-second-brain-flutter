@@ -7,7 +7,8 @@ import { service } from '../server/member.mjs';
 
 test('Team access follows the current role in the authenticated gym', async t => {
   const db = new DatabaseSync(':memory:');
-  const gym = service(db, {SUPABASE_URL:'https://identity.example', SUPABASE_ANON_KEY:'sample'},
+  const env={SUPABASE_URL:'https://identity.example', SUPABASE_ANON_KEY:'sample'};
+  const gym = service(db, env,
     async (_,options) => Response.json({id:options.headers.Authorization.slice(7)}));
   const a = gym.provision('Ultimate Fitness',['Main']);
   const b = gym.provision('Other gym',['North']);
@@ -19,6 +20,11 @@ test('Team access follows the current role in the authenticated gym', async t =>
       headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
     return {status:response.status, ...await response.json()};
   }
+  assert.equal((await call('/v2/join/'+a.gym,'')).status,503);
+  env.SUPABASE_ANON_KEY='sb_publishable_test';
+  const invite=await call('/v2/join/'+a.gym,'');
+  assert.equal(invite.gym,a.gym);assert.equal(invite.name,'Ultimate Fitness');
+  assert.deepEqual(Object.keys(invite).sort(),['gym','identity','name','publishable','status']);
   const login=async (id,tenant=a)=>call('/v2/session',id,{gym:tenant.gym,role:'owner'});
   const owner=await login('operator'),employee=await login('front-desk'),visitor=await login('member'),other=await login('front-desk',b);
   const desk=t=>call('/v2/team/desk',t);

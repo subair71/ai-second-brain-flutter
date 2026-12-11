@@ -18,20 +18,80 @@ String requestId() => List.generate(
   (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
 ).join();
 const gymDisplayName = String.fromEnvironment('GYM_NAME', defaultValue: 'Ultimate Fitness');
-const gymServer = String.fromEnvironment('GYM_SERVER');
-const gymCode = String.fromEnvironment('GYM_CODE');
-const identityUrl = String.fromEnvironment('SUPABASE_URL');
-const identityKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+const _builtServer = String.fromEnvironment('GYM_SERVER');
+const _builtCode = String.fromEnvironment('GYM_CODE');
+const _builtIdentity = String.fromEnvironment('SUPABASE_URL');
+const _builtKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+const _joinSlot = 'ultimate-fitness-enrollment-v1';
+MemberJson _joined = {};
+bool get fixedGymBuild => _builtServer.isNotEmpty;
+String get gymServer => fixedGymBuild ? _builtServer : _joined['server'] ?? '';
+String get gymCode => fixedGymBuild ? _builtCode : _joined['gym'] ?? '';
+String get identityUrl => fixedGymBuild ? _builtIdentity : _joined['identity'] ?? '';
+String get identityKey => fixedGymBuild ? _builtKey : _joined['publishable'] ?? '';
+String get joinedName => _joined['name'] ?? gymDisplayName;
+
+Future<void> restoreEnrollment() async {
+  if(fixedGymBuild)return;
+  final raw=(await SharedPreferences.getInstance()).getString(_joinSlot);
+  _joined=raw==null?{}:jsonDecode(raw) as MemberJson;
+}
+
+Future<MemberJson> resolveGymInvite(String input) async {
+  final link=Uri.tryParse(input.trim());
+  if(link==null||link.scheme!='https'||link.host.isEmpty||link.userInfo.isNotEmpty||link.hasQuery||link.hasFragment||
+      link.pathSegments.length!=2||link.pathSegments.first!='join'||!RegExp(r'^[a-z0-9]{12}$').hasMatch(link.pathSegments.last)){
+    throw const FormatException('Enter the HTTPS /join/ link supplied by your gym.');
+  }
+  final client=http.Client();
+  try{
+    final request=http.Request('GET',link.resolve('/v2/join/${link.pathSegments.last}'))..followRedirects=false;
+    final response=await client.send(request).then(http.Response.fromStream).timeout(const Duration(seconds:12));
+    if(response.statusCode!=200)throw const FormatException('This gym invitation is unavailable. Check the link with your gym.');
+    final info=jsonDecode(utf8.decode(response.bodyBytes)) as MemberJson;
+    final id=Uri.tryParse(info['identity']?.toString()??'');
+    if(info['gym']!=link.pathSegments.last||id==null||id.scheme!='https'||id.host.isEmpty||id.userInfo.isNotEmpty||
+       !RegExp(r'^sb_publishable_[A-Za-z0-9_-]+$').hasMatch(info['publishable']?.toString()??'')||info['name'] is! String){
+      throw const FormatException('The gym returned an invalid sign-in configuration.');
+    }
+    return {'server':link.origin,'gym':info['gym'],'identity':id.origin,'publishable':info['publishable'],'name':info['name']};
+  }finally{client.close();}
+}
+
+Future<void> saveEnrollment(MemberJson info) async {
+  if(fixedGymBuild||_joined.isNotEmpty)throw const FormatException('Disconnect the current gym first.');
+  _joined=info;
+  try{
+    await initGymIdentity();
+    await sb.Supabase.instance.client.auth.signOut(scope:sb.SignOutScope.local);
+    if(!await (await SharedPreferences.getInstance()).setString(_joinSlot,jsonEncode(info)))throw const FormatException('Could not save this gym.');
+  }catch(_){await forgetEnrollment();rethrow;}
+}
+
+Future<void> forgetEnrollment() async {
+  if(fixedGymBuild)return;
+  if(_identityReady!=null){
+    try{await _identityReady;}catch(_){}
+    if(_identityInitialized){
+      try{await sb.Supabase.instance.client.auth.signOut(scope:sb.SignOutScope.local);}
+      finally{await sb.Supabase.instance.dispose();}
+    }
+  }
+  _identityReady=null;_identityInitialized=false;
+  await (await SharedPreferences.getInstance()).remove(_joinSlot);_joined={};
+}
 bool get liveGymConfigured =>
     gymServer.startsWith('https://') &&
     gymCode.isNotEmpty &&
     identityUrl.startsWith('https://') &&
     identityKey.isNotEmpty;
+bool _identityInitialized=false;
+bool get gymIdentityInitialized => _identityInitialized;
 Future<void>? _identityReady;
 Future<void> initGymIdentity() => _identityReady ??= sb.Supabase.initialize(
   url: identityUrl,
   anonKey: identityKey,
-).then<void>((_) {});
+).then<void>((_) {_identityInitialized=true;}).catchError((Object e){_identityReady=null;throw e;});
 
 class MemberPortal extends ChangeNotifier {
   final bool sample;

@@ -52,7 +52,7 @@ class TeamWorkspace extends HookConsumerWidget {
         if(!model.sample) {try{await model.refresh();}catch(_){}}
       }
     }
-    useEffect(() {load();return null;},[model,role.$1]);
+    useEffect(() {if(!model.sample)load();return null;},[model,role.$1]);
     Future<String?> message(String title,int max) async {
       String value='';
       return showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
@@ -80,7 +80,7 @@ class TeamWorkspace extends HookConsumerWidget {
         await Navigator.push<void>(context,MaterialPageRoute(builder:(c)=>ClubPage(onSwitch:() async{Navigator.pop(c);})));
       }finally{if(context.mounted)ref.read(connectionProvider.notifier).state=null;}
     }
-    final data=state.value;
+    final data=model.sample ? model.sampleDesk() : state.value;
     final people=(data?['members'] as List? ?? []).cast<Map>();
     return Scaffold(
       appBar:AppBar(title:Text(model.brand['name']??gymDisplayName),actions:[

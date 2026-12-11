@@ -369,11 +369,9 @@ class MemberPortal extends ChangeNotifier {
     _load(await _api('/v2/claim-owner', body: {'key':key}));
   }
 
-  Future<MemberJson> team(String action, {MemberJson? body}) async {
-    if (!sample) return _api('/v2/team/$action', body:body);
-    if (!['owner','admin','staff'].contains(role)) throw const FormatException('Team access required.');
+  MemberJson sampleDesk() {
+    if (!sample || role == 'member') throw const FormatException('Sample team role required.');
     final manages = role == 'owner' || role == 'admin';
-    if (action == 'desk') {
       final visits = records('attendance').where((v) => v['day'] == today);
       return {
         'role':role,'checkins':visits.length,'inside':visits.where((v)=>v['out']==null).length,
@@ -382,7 +380,13 @@ class MemberPortal extends ChangeNotifier {
           'role':data['sampleAccountRole']??'member','messages':data['messages'],'tickets':data['tickets']}],
         if(role=='owner') 'revenue':records('invoices').fold<num>(0,(total,row)=>total+(row['amount'] as num)),
       };
-    }
+  }
+
+  Future<MemberJson> team(String action, {MemberJson? body}) async {
+    if (!sample) return _api('/v2/team/$action', body:body);
+    if (!['owner','admin','staff'].contains(role)) throw const FormatException('Team access required.');
+    final manages = role == 'owner' || role == 'admin';
+    if (action == 'desk') return sampleDesk();
     if(action=='scan'){
       if(body?['code']!='SAMPLE' && body?['code']!=await pass()) throw const FormatException('Use the current sample pass.');
       await change('teamScan');

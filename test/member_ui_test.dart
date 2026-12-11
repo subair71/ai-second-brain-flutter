@@ -62,14 +62,21 @@ void main() {
       'notifications',
       'settings',
       'devices',
+      'Staff',
+      'Admin',
+      'Owner',
     ]) {
+      final team = ['Staff','Admin','Owner'].contains(screen);
+      model.role = team ? screen.toLowerCase() : 'member';
+      if(team) model.data['name'] = 'Demo member';
       final key = GlobalKey();
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp(
+            theme: ironTheme(),
             home: RepaintBoundary(
               key: key,
-              child: MemberPage(model, key: ValueKey(screen), section: screen),
+              child: team ? TeamWorkspace(model, key:ValueKey(screen), onLogout:() async {}) : MemberPage(model, key: ValueKey(screen), section: screen),
             ),
           ),
         ),
@@ -82,7 +89,7 @@ void main() {
         'Progress',
         'plans',
         'nutrition',
-        'Profile',
+        'Profile', 'Owner', 'Admin', 'Staff',
       ].contains(screen)) {
         await tester.runAsync(() async {
           final im =

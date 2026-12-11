@@ -25,6 +25,9 @@ class GymEntry extends HookConsumerWidget{
      loading.value=true;error.value='';
      try{
        GymConnection value;
+       if(choice=='local'||choice=='resume'){
+         ensure(await ref.read(unlockLocalOwnerProvider)(),'Device authentication is required for local owner records.');
+       }
        if(choice=='local'){
          final id=DateTime.now().microsecondsSinceEpoch.toRadixString(36);
          value=GymConnection(local:GymBrand(id,gym.text.trim(),locations.text.split(',').map((s)=>s.trim()).toList(),color.value));
@@ -37,7 +40,6 @@ class GymEntry extends HookConsumerWidget{
          await vault.write(key:'bilvok-local-gym',value:jsonEncode(value.toJson()));
        }
        if(choice=='resume'){
-         ensure(await ref.read(unlockLocalOwnerProvider)(),'Device authentication is required for saved owner records.');
          final saved=await SavedGym.vault.read(key:'bilvok-local-gym');
          ensure(saved!=null,'Create a gym on this device first.');
          value=GymConnection.fromJson(jsonDecode(saved!));

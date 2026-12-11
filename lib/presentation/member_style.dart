@@ -1,11 +1,11 @@
 part of 'gym_app.dart';
 
 const ivory = Color(0xfffaf8f3),
-    charcoal = Color(0xff191816),
+    wine = Color(0xff791d33),
     gold = Color(0xffb3945e),
     sand = Color(0xffebe4d7),
     taupe = Color(0xff726e65);
-TextStyle editorial(double size, {Color color = charcoal}) => TextStyle(
+TextStyle editorial(double size, {Color color = wine}) => TextStyle(
   fontFamily: 'IronSerif',
   fontFamilyFallback: const ['IronMalayalam'],
   fontSize: size,
@@ -24,18 +24,18 @@ ThemeData ironTheme([bool dark = false]) => ThemeData(
   colorScheme: ColorScheme.fromSeed(
     seedColor: gold,
     brightness: dark ? Brightness.dark : Brightness.light,
-    primary: dark ? gold : charcoal,
+    primary: dark ? gold : wine,
     secondary: gold,
-    surface: dark ? const Color(0xff242320) : Colors.white,
+    surface: dark ? const Color(0xff32171e) : Colors.white,
   ),
-  scaffoldBackgroundColor: dark ? charcoal : ivory,
+  scaffoldBackgroundColor: dark ? wine : ivory,
   appBarTheme: AppBarTheme(
-    backgroundColor: dark ? charcoal : ivory,
+    backgroundColor: dark ? wine : ivory,
     surfaceTintColor: Colors.transparent,
   ),
   inputDecorationTheme: InputDecorationTheme(
     filled: true,
-    fillColor: dark ? const Color(0xff302f2a) : Colors.white,
+    fillColor: dark ? const Color(0xff4c2430) : Colors.white,
     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
@@ -44,7 +44,7 @@ ThemeData ironTheme([bool dark = false]) => ThemeData(
   ),
   filledButtonTheme: FilledButtonThemeData(
     style: FilledButton.styleFrom(
-      backgroundColor: charcoal,
+      backgroundColor: wine,
       foregroundColor: white,
       minimumSize: const Size(40, 48),
       shape: const StadiumBorder(),
@@ -65,7 +65,7 @@ Widget surfaceCard(
     width: double.infinity,
     child: Material(
       elevation: 1,
-      shadowColor: charcoal.withValues(alpha: .12),
+      shadowColor: wine.withValues(alpha: .12),
       color: color ?? Theme.of(ctx).colorScheme.surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
@@ -95,7 +95,7 @@ Widget heroPanel(Widget child, {bool dark = false, double? height}) =>
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        color: dark ? charcoal : sand,
+        color: dark ? wine : sand,
       ),
       child: Stack(
         children: [
@@ -115,7 +115,7 @@ class _HaloPainter extends CustomPainter {
       Paint()
         ..shader = LinearGradient(
           colors: dark
-              ? [charcoal, const Color(0xff514b3f)]
+              ? [wine, const Color(0xffa02e46)]
               : [const Color(0xffeee6d8), const Color(0xffdfd1b9)],
         ).createShader(Offset.zero & s),
     );
@@ -226,7 +226,7 @@ Widget pillChoices(
         selected: o == current,
         showCheckmark: false,
         label: Text(o),
-        selectedColor: charcoal,
+        selectedColor: wine,
         labelStyle: TextStyle(color: o == current ? white : null),
         shape: const StadiumBorder(),
         onSelected: (_) => select(o),

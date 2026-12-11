@@ -126,7 +126,7 @@ extension _AccountPages on _MemberView {
                 onPressed: () => open(active ? 'pass' : 'plans'),
                 style: FilledButton.styleFrom(
                   backgroundColor: ivory,
-                  foregroundColor: charcoal,
+                  foregroundColor: wine,
                 ),
                 child: Text(active ? 'Check-in' : 'Plans'),
               ),
@@ -228,6 +228,11 @@ extension _AccountPages on _MemberView {
         ),
         group([
           row('Personal details', 'goals', icon: Icons.person_outline),
+          if (!m.sample && m.role == 'member')
+            btn('Activate owner account', () async {
+              final f = await form('Verify your gym owner key', ['Owner key'], secret:true);
+              if (f != null && f['Owner key']!.isNotEmpty) await m.claimOwner(f['Owner key']!);
+            }),
           row('Payments & invoices', 'payments', icon: Icons.receipt_long),
           row('Membership plans', 'plans'),
           row('Attendance history', 'attendance'),
@@ -522,12 +527,12 @@ extension _AccountPages on _MemberView {
               constraints: const BoxConstraints(maxWidth: 310),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: msg['from'] == 'You' ? charcoal : sand,
+                color: msg['from'] == 'You' ? wine : sand,
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Text(
                 msg['text'],
-                style: detail(15, msg['from'] == 'You' ? white : charcoal),
+                style: detail(15, msg['from'] == 'You' ? white : wine),
               ),
             ),
           ),

@@ -17,6 +17,7 @@ String requestId() => List.generate(
   16,
   (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
 ).join();
+const gymDisplayName = String.fromEnvironment('GYM_NAME', defaultValue: 'Ultimate Fitness');
 const gymServer = String.fromEnvironment('GYM_SERVER');
 const gymCode = String.fromEnvironment('GYM_CODE');
 const identityUrl = String.fromEnvironment('SUPABASE_URL');
@@ -40,6 +41,8 @@ class MemberPortal extends ChangeNotifier {
   int crowd = 0, revision = 0;
   bool busy = false;
   String _token = '';
+  String role = 'member';
+  String get ownerSession => role == 'owner' && !sample ? _token : '';
   static const slot = 'ironpulse-preview-member-v1';
   String get today => fitnessDay();
   List<MemberJson> records(String k) =>
@@ -86,6 +89,7 @@ class MemberPortal extends ChangeNotifier {
   }
 
   void _load(MemberJson x) {
+    role = x['role'] ?? 'member';
     data = x['state'];
     catalog = x['catalog'];
     brand = x['brand'];
@@ -110,7 +114,7 @@ class MemberPortal extends ChangeNotifier {
       return;
     }
     brand = {
-      'name': 'IronPulse',
+      'name': gymDisplayName,
       'id': 'sample',
       'branches': ['Kochi – Edappally', 'Kakkanad', 'Thrissur'],
     };
@@ -127,7 +131,7 @@ class MemberPortal extends ChangeNotifier {
       data = {
         'profileSet': true,
         'name': 'Subair K M',
-        'id': 'IP-20431',
+        'id': 'UF-20431',
         'goal': 'Lose weight',
         'height': 172,
         'weight': 74.6,
@@ -184,7 +188,7 @@ class MemberPortal extends ChangeNotifier {
         ],
         'invoices': [
           {
-            'id': 'IP-1001',
+            'id': 'UF-1001',
             'name': 'Gold · Quarterly',
             'day': past(48),
             'amount': 7646,
@@ -279,6 +283,16 @@ class MemberPortal extends ChangeNotifier {
           for (final v in d['notifications']) {
             v['read'] = true;
           }
+        case 'teamRole':
+          d['sampleAccountRole'] = args['role'];
+        case 'teamReply':
+          d['messages'].add({'from':'Gym team','text':args['text']});
+        case 'teamAnnouncement':
+          d['notifications'].insert(0, {'title':args['text'],'read':false});
+        case 'teamScan':
+          final visit = (d['attendance'] as List).where((v)=>v['day']==today && v['out']==null).lastOrNull;
+          final at = DateTime.now().toUtc().toIso8601String();
+          if(visit != null){visit['out']=at;}else{d['attendance'].add({'day':today,'at':at});}
         case 'sampleCheckin':
           d['attendance'].add({
             'day': today,
@@ -348,6 +362,37 @@ class MemberPortal extends ChangeNotifier {
       busy = false;
       notifyListeners();
     }
+  }
+
+  Future<void> claimOwner(String key) async {
+    if (sample) throw const FormatException('Sign in to a connected gym.');
+    _load(await _api('/v2/claim-owner', body: {'key':key}));
+  }
+
+  Future<MemberJson> team(String action, {MemberJson? body}) async {
+    if (!sample) return _api('/v2/team/$action', body:body);
+    if (!['owner','admin','staff'].contains(role)) throw const FormatException('Team access required.');
+    final manages = role == 'owner' || role == 'admin';
+    if (action == 'desk') {
+      final visits = records('attendance').where((v) => v['day'] == today);
+      return {
+        'role':role,'checkins':visits.length,'inside':visits.where((v)=>v['out']==null).length,
+        'classes': items('classes'),
+        if(manages) 'members':[{'id':data['id'],'name':data['name'],'plan':data['plan'],
+          'role':data['sampleAccountRole']??'member','messages':data['messages'],'tickets':data['tickets']}],
+        if(role=='owner') 'revenue':records('invoices').fold<num>(0,(total,row)=>total+(row['amount'] as num)),
+      };
+    }
+    if(action=='scan'){
+      if(body?['code']!='SAMPLE' && body?['code']!=await pass()) throw const FormatException('Use the current sample pass.');
+      await change('teamScan');
+      return {'name':data['name'],'status':records('attendance').last['out']==null?'Checked in':'Checked out'};
+    }
+    if(action=='role' && role=='owner'){await change('teamRole',body!);}
+    else if(action=='reply' && manages){await change('teamReply',body!);}
+    else if(action=='announce' && manages){await change('teamAnnouncement',body!);}
+    else {throw const FormatException('This action requires a different role.');}
+    return {'ok':true};
   }
 
   Future<String> pass() async => sample

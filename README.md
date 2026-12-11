@@ -1,12 +1,25 @@
-# Bilvok Gym · IronPulse
+# Ultimate Fitness
 
-A white-label Flutter gym app with a cream, black and gold member experience based on the supplied 29-screen IronPulse design. Playfair Display headings and Inter text are bundled for offline rendering.
+A white-label Flutter gym app with a cream, burgundy and gold member experience based on the supplied 29-screen IronPulse design. Playfair Display headings and Inter text are bundled for offline rendering.
 
 ## Try it
 
-Open **Explore sample gym** on the first screen. Book a class or join its waitlist, log a workout set, record a measurement, add a meal, view a QR pass or simulate a purchase. Changes persist on that device. Profile → Personal details opens goal setup. The waveform near the top opens the member voice assistant. Sample voice uses a Gemini key on the device. Sample payments, messages, passes and rewards have no external effect.
+Open **Explore sample gym** on the first screen and select **Member**. Book a class or join its waitlist, log a workout set, record a measurement, add a meal, view a QR pass or simulate a purchase. Changes persist on that device. Profile → Personal details opens goal setup. The waveform near the top opens the member voice assistant. Sample voice uses a Gemini key on the device. Sample payments, messages, passes and rewards have no external effect.
 
-**Owner workspace** opens the existing local or shared gym. Existing gym names, branches and logs keep their storage keys. The newer **Member operations** panel in a connected owner workspace reads real member accounts and INR receipts, scans short-lived passes and answers member messages. The existing owner desk uses its original AED ledger and Gulf business date. Member commerce uses INR and Indian business dates. The two ledgers are maintained separately.
+**Owner setup** opens the existing local or shared gym. Returning to local owner records requires device authentication. A manual shared connection requires the owner key each time. Existing gym names, branches and logs keep their storage keys. The newer **Member operations** panel in a connected owner workspace reads real member accounts and INR receipts, scans short-lived passes and answers member messages. The existing owner desk uses its original AED ledger and Gulf business date. Member commerce uses INR and Indian business dates. The two ledgers are maintained separately.
+
+## One app, four roles
+
+The Android build installs as Ultimate Fitness (`com.bilvok.ultimatefitness`). One app and one Node service serve all four workspaces. Choose a role in the offline sample. In live mode, Supabase verifies identity and the Node server resolves the role for the selected gym. Every new account starts as a member.
+
+| Role | Workspace |
+|---|---|
+| Member | Personal bookings, gym pass, workouts, payments, progress and voice |
+| Staff | Front-desk QR scans, attendance totals and class schedule |
+| Admin | Staff tools, member directory, support replies and gym announcements |
+| Owner | Admin tools, settled revenue, role assignment and the full owner desk |
+
+For first-time owner setup, sign in, finish the member profile and choose **Profile → Activate owner account** with that gym’s private provisioning key. A server operator can also run `node server/member.mjs grant-owner GYM_ID MEMBER_ID`. Once a colleague has signed in to the gym, the owner can open their account on the Owner dashboard and assign Member, Staff or Admin. The server verifies each privileged request against the current role and tenant, including requests from previously issued sessions. Role changes are recorded in SQLite. The sample role picker only operates on local fixtures.
 
 ## Node.js backend
 

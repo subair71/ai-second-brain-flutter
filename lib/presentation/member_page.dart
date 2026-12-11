@@ -110,7 +110,7 @@ class MemberPage extends HookConsumerWidget {
                     minimum: const EdgeInsets.fromLTRB(14, 0, 14, 6),
                     child: Container(
                       decoration: BoxDecoration(
-                        color: charcoal,
+                        color: wine,
                         borderRadius: BorderRadius.circular(24),
                       ),
                       padding: const EdgeInsets.symmetric(vertical: 5),
@@ -279,7 +279,7 @@ class _MemberView {
       d['settings']?['language'] == 'മലയാളം' ? ml : en;
   String label(String s) => tr(s, memberMalayalam[s.toLowerCase()] ?? s);
   Widget h(String s) =>
-      Text(label(s), style: editorial(30, color: dark ? white : charcoal));
+      Text(label(s), style: editorial(30, color: dark ? white : wine));
   Widget note(String s) =>
       Text(s, style: detail(13, dark ? Colors.white70 : taupe));
   Widget btn(String caption, FutureOr<void> Function() fn) => FilledButton(

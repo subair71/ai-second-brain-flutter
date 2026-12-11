@@ -15,13 +15,14 @@ class MemberStart extends HookWidget {
         demo = useRef(false),
         model = useState<MemberPortal?>(null),
         step = useState(0);
-    Future<void> open(bool sample) async {
+    Future<void> open(bool sample, [String previewRole = 'member']) async {
       if (busy.value) return;
       busy.value = true;
       message.value = '';
       try {
         final m = MemberPortal(sample);
         await m.open();
+        if(sample) m.role=previewRole;
         if (context.mounted) {
           model.value = m;
           demo.value = sample;
@@ -109,17 +110,18 @@ class MemberStart extends HookWidget {
       }
     }
 
-    if (page.value == 'member' && model.value != null)
-      return MemberPage(model.value!, onLogout: logout);
-    if (page.value == 'goals' && model.value != null)
-      return MemberPage(
-        model.value!,
-        section: 'goals',
-        onContinue: () async {
-          if (context.mounted) page.value = 'member';
-        },
-        onLogout: logout,
-      );
+    if (model.value != null) {
+      final m=model.value!;
+      return ListenableBuilder(listenable:m,builder:(_,__) {
+        if(m.role!='member') return TeamWorkspace(m,key:ValueKey(m.role),onLogout:logout);
+        if(page.value=='goals') return MemberPage(m, section:'goals',onContinue:() async {if(context.mounted)page.value='member';},onLogout:logout);
+        return MemberPage(m,onLogout:logout);
+      });
+    }
+    Future<void> preview() async {
+      final role = await Navigator.push<String>(context,MaterialPageRoute(builder:(_)=>const SampleRolePicker()));
+      if(context.mounted && role!=null)await open(true,role);
+    }
     void owner() => Navigator.push(
       context,
       MaterialPageRoute<void>(builder: (_) => const GymEntry()),
@@ -138,7 +140,7 @@ class MemberStart extends HookWidget {
               Text(
                 const String.fromEnvironment(
                   'GYM_NAME',
-                  defaultValue: 'IronPulse',
+                  defaultValue: 'Ultimate Fitness',
                 ),
                 style: editorial(40),
               ),
@@ -164,11 +166,12 @@ class MemberStart extends HookWidget {
               padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
               children: [
                 if (intro) ...[
+                  Text(gymDisplayName,style:editorial(24)),
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton(
                       onPressed: () => page.value = 'login',
-                      child: const Text('Skip'),
+                      child: const Text('Sign in'),
                     ),
                   ),
                   heroPanel(
@@ -383,13 +386,13 @@ class MemberStart extends HookWidget {
                 ],
                 gap(8),
                 OutlinedButton.icon(
-                  onPressed: busy.value ? null : () => open(true),
+                  onPressed: busy.value ? null : preview,
                   icon: const Icon(Icons.fitness_center),
                   label: const Text('Explore sample gym'),
                 ),
                 TextButton(
                   onPressed: busy.value ? null : owner,
-                  child: const Text('Owner workspace'),
+                  child: const Text('Owner setup'),
                 ),
                 if (busy.value) const LinearProgressIndicator(color: gold),
                 if (message.value.isNotEmpty)
@@ -415,11 +418,11 @@ class _Monogram extends StatelessWidget {
       borderRadius: BorderRadius.circular(22),
     ),
     child: const Text(
-      String.fromEnvironment('GYM_MONOGRAM', defaultValue: 'IP'),
+      String.fromEnvironment('GYM_MONOGRAM', defaultValue: 'UF'),
       style: TextStyle(
         fontSize: 32,
         fontWeight: FontWeight.w800,
-        color: charcoal,
+        color: wine,
       ),
     ),
   );

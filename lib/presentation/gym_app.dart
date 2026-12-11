@@ -1,3 +1,4 @@
+import 'package:local_auth/local_auth.dart';
 import 'package:health/health.dart' as fitness;
 import 'dart:async';
 import 'package:http/http.dart' as http;
@@ -37,6 +38,7 @@ part 'gym_key.dart';
 part 'member_start.dart';
 part 'member_style.dart';
 part 'member_admin.dart';
+part 'team_workspace.dart';
 part 'member_page.dart';
 part 'member_account.dart';
 part 'member_club.dart';
@@ -50,7 +52,7 @@ void say(Object message){
 class GymApp extends StatelessWidget {
   const GymApp({super.key});
   @override Widget build(BuildContext context)=>MaterialApp(
-    title:'Bilvok Gym',
+    title:gymDisplayName,
     debugShowCheckedModeBanner:false,
     scaffoldMessengerKey:_messages,
     theme:ironTheme(),

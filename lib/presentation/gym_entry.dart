@@ -1,5 +1,8 @@
 part of 'gym_app.dart';
 
+final unlockLocalOwnerProvider = Provider<Future<bool> Function()>((ref) => () =>
+    LocalAuthentication().authenticate(localizedReason:'Unlock the owner records on this device.'));
+
 class GymEntry extends HookConsumerWidget{
  const GymEntry({super.key});
  @override Widget build(BuildContext context,WidgetRef ref){
@@ -11,7 +14,7 @@ class GymEntry extends HookConsumerWidget{
      Future<void> restore()async{
        try{
          final saved=await SavedGym.read();
-         if(context.mounted && saved!=null){ref.read(connectionProvider.notifier).state=saved;opened.value=true;}
+         if(context.mounted && saved!=null && saved.remote){host.text=saved.url;}
        }catch(_){if(context.mounted)error.value='Could not restore the saved gym connection.';}
        if(context.mounted)loading.value=false;
      }
@@ -34,6 +37,7 @@ class GymEntry extends HookConsumerWidget{
          await vault.write(key:'bilvok-local-gym',value:jsonEncode(value.toJson()));
        }
        if(choice=='resume'){
+         ensure(await ref.read(unlockLocalOwnerProvider)(),'Device authentication is required for saved owner records.');
          final saved=await SavedGym.vault.read(key:'bilvok-local-gym');
          ensure(saved!=null,'Create a gym on this device first.');
          value=GymConnection.fromJson(jsonDecode(saved!));
@@ -51,7 +55,7 @@ class GymEntry extends HookConsumerWidget{
    if(opened.value)return ClubPage(onSwitch:switchGym);
    return Scaffold(body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:460),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      const Align(alignment:Alignment.centerLeft,child:Icon(Icons.fitness_center,size:46,color:Color(0xffb3945e))),gap(24),
-     Text(mode.value=='shared'?'Connect to your gym':mode.value=='local'?'Set up your gym':'Bilvok Gym',style:Theme.of(context).textTheme.headlineLarge?.copyWith(fontWeight:FontWeight.w600)),gap(12),
+     Text(mode.value=='shared'?'Connect to your gym':mode.value=='local'?'Set up your gym':gymDisplayName,style:Theme.of(context).textTheme.headlineLarge?.copyWith(fontWeight:FontWeight.w600)),gap(12),
      if(mode.value=='')...[
        const Text('Manage members, attendance and fees from your gym dashboard.'),gap(24),
        FilledButton.icon(onPressed:()=>mode.value='shared',icon:const Icon(Icons.business),label:const Text('Connect to a shared gym')),

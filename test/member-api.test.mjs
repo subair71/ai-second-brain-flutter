@@ -30,7 +30,7 @@ test('Member sessions, bookings, commerce and door passes remain tenant scoped',
  const login=async(uid)=>(await request('/v2/session',uid,{gym:gym.gym}))[1];
  const a=await login('member-a'),b=await login('member-b');
  assert.equal((await request('/v2/member',gym.owner))[0],401);
- assert.equal((await request('/v2/owner/members',a.token))[0],401);
+ assert.equal((await request('/v2/owner/members',a.token))[0],403);
  assert.equal((await request('/v2/owner/members',other.owner))[1].members.length,0);
  const action=async(m,op,args={})=>{const [s,x]=await request('/v2/action',m.token,{requestId:crypto.randomUUID(),revision:m.revision,op,...args});assert.equal(s,200,JSON.stringify(x));Object.assign(m,x);};
  await action(a,'water');assert.equal(Object.values(a.state.water)[0],250);

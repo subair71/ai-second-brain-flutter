@@ -20,6 +20,8 @@ export function service(db,env=process.env,call=fetch){
  CREATE TABLE IF NOT EXISTS gyms(id TEXT PRIMARY KEY,credential TEXT UNIQUE NOT NULL,brand TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS events(gym TEXT NOT NULL,revision INTEGER NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(gym,revision));
  CREATE TABLE IF NOT EXISTS members_v2(gym TEXT,uid TEXT,doc TEXT NOT NULL,version INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(gym,uid));
+ CREATE TABLE IF NOT EXISTS team_roles(gym TEXT NOT NULL,uid TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('owner','admin','staff')),PRIMARY KEY(gym,uid));
+ CREATE TABLE IF NOT EXISTS team_role_history(gym TEXT NOT NULL,actor TEXT NOT NULL,subject TEXT NOT NULL,role TEXT NOT NULL,at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS sessions_v2(hash TEXT PRIMARY KEY,gym TEXT,uid TEXT,expires INTEGER);
  CREATE TABLE IF NOT EXISTS orders_v2(id TEXT PRIMARY KEY,gym TEXT,uid TEXT,cents INTEGER,detail TEXT,status TEXT);
  CREATE TABLE IF NOT EXISTS ops_v2(gym TEXT,uid TEXT,id TEXT,PRIMARY KEY(gym,uid,id));
@@ -38,7 +40,7 @@ export function service(db,env=process.env,call=fetch){
  const save=(g,u,d)=>run('UPDATE members_v2 SET doc=?,version=version+1 WHERE gym=? AND uid=?',json(d),g,u);
  function onboard(g,u){const id=key().slice(0,12);run('INSERT OR IGNORE INTO members_v2(gym,uid,doc) VALUES(?,?,?)',g,u,json({id,name:'Member',goal:'Stay fit',bookings:{},invoices:[],attendance:[],settings:{},messages:[],tickets:[],metrics:[],sets:[],meals:[],water:{},points:0,cart:{},notifications:[],photos:[],plan:'',expires:'',pt:0}));}
  const occupancy=(g,id)=>one("SELECT COUNT(*) AS count FROM members_v2 m,json_each(m.doc,'$.bookings') b WHERE gym=? AND b.key=? AND b.value='Booked'",g,id).count;
- const snapshot=(g,u)=>{const r=get(g,u);const sub=one('SELECT status FROM subscriptions_v2 WHERE gym=? AND uid=?',g,u);return {state:{...r.doc,autoRenew:sub?.status??'off'},revision:r.version,brand:JSON.parse(one('SELECT brand FROM gyms WHERE id=?',g).brand),catalog:catalog(g),crowd:one("SELECT COUNT(*) AS count FROM members_v2 m WHERE gym=? AND EXISTS(SELECT 1 FROM json_each(m.doc,'$.attendance') a WHERE json_extract(a.value,'$.day')=? AND json_extract(a.value,'$.out') IS NULL)",g,day()).count,
+ const snapshot=(g,u)=>{const r=get(g,u);const sub=one('SELECT status FROM subscriptions_v2 WHERE gym=? AND uid=?',g,u);return {role:roleOf(g,u),state:{...r.doc,autoRenew:sub?.status??'off'},revision:r.version,brand:JSON.parse(one('SELECT brand FROM gyms WHERE id=?',g).brand),catalog:catalog(g),crowd:one("SELECT COUNT(*) AS count FROM members_v2 m WHERE gym=? AND EXISTS(SELECT 1 FROM json_each(m.doc,'$.attendance') a WHERE json_extract(a.value,'$.day')=? AND json_extract(a.value,'$.out') IS NULL)",g,day()).count,
  leaderboard:all("SELECT json_extract(doc,'$.name') AS name,json_extract(doc,'$.points') AS points FROM members_v2 WHERE gym=? AND json_extract(doc,'$.challenge')=1 ORDER BY points DESC LIMIT 10",g)};};
  function price(g,b){const c=catalog(g);
   if(b.kind==='plan'){const plan=c.plans.find(p=>p.name===b.item);if(!plan||![1,3,12].includes(b.months))fail(400,'Invalid plan.');
@@ -98,12 +100,45 @@ export function service(db,env=process.env,call=fetch){
   }
   save(g,u,d);
  }
- function owner(req){const auth=req.headers.authorization||'';const g=one('SELECT * FROM gyms WHERE credential=?',digest(auth.slice(7)));if(!auth.startsWith('Bearer ')||!g)fail(401,'Owner access required.');return g.id;}
+ const roleOf = (gym, uid) => one('SELECT role FROM team_roles WHERE gym=? AND uid=?', gym, uid)?.role ?? 'member';
+ function operator(req, allowed) {
+  const header = req.headers.authorization ?? '';
+  if (!header.startsWith('Bearer ')) fail(401, 'Sign in to your gym.');
+  const hash = digest(header.slice(7));
+  const master = one('SELECT id FROM gyms WHERE credential=?', hash);
+  if (master) return {gym:master.id, role:'owner', uid:null};
+  const session = one('SELECT gym,uid FROM sessions_v2 WHERE hash=? AND expires>?', hash, Date.now());
+  if (!session) fail(401, 'Sign in to your gym.');
+  const role = roleOf(session.gym, session.uid);
+  if (!allowed.includes(role)) fail(403, 'This action is outside your gym role.');
+  return {...session, role};
+ }
+
+ function assignRole(gym, actor, memberId, requested, bootstrap=false) {
+  const roles = bootstrap ? ['owner','admin','staff','member'] : ['admin','staff','member'];
+  if (!roles.includes(requested)) fail(400, 'Choose a supported role.');
+  const target = one("SELECT uid FROM members_v2 WHERE gym=? AND json_extract(doc,'$.id')=?", gym, string(memberId));
+  if (!target) fail(404, 'Account not found in this gym.');
+  if (target.uid === actor || (!bootstrap && roleOf(gym,target.uid)==='owner')) fail(403,'Owner access is protected.');
+  if (requested==='member') run('DELETE FROM team_roles WHERE gym=? AND uid=?',gym,target.uid);
+  else run('INSERT INTO team_roles VALUES(?,?,?) ON CONFLICT(gym,uid) DO UPDATE SET role=excluded.role',gym,target.uid,requested);
+  run('INSERT INTO team_role_history VALUES(?,?,?,?,?)',gym,actor??'bootstrap',target.uid,requested,new Date().toISOString());
+ }
+ function desk(gym,role) {
+  const people=rows(gym), today=day();
+  const visits=people.flatMap(r=>r.doc.attendance.filter(v=>v.day===today));
+  const result={role,checkins:visits.length,inside:visits.filter(v=>!v.out).length,
+   classes:catalog(gym).classes.map(c=>({name:c.name,time:c.time,coach:c.coach}))};
+  if(role==='staff') return result;
+  result.members=people.map(({uid,doc})=>({id:doc.id,name:doc.name,plan:doc.plan,messages:doc.messages,tickets:doc.tickets,...(role==='owner'?{role:roleOf(gym,uid)}:{})}));
+  if(role==='owner') result.revenue=one("SELECT COALESCE(SUM(cents),0)/100.0 AS total FROM orders_v2 WHERE gym=? AND status='paid'",gym).total;
+  return result;
+ }
  async function dispatch(req,body,raw){
   const path=new URL(req.url,'http://localhost').pathname;
   if(path==='/health'&&req.method==='GET')return {ok:one('SELECT 1 as ok').ok===1};
   if(path==='/v1/gym'){
-   const g=owner(req);
+   const g=operator(req,['owner']).gym;
    const snap=()=>({brand:JSON.parse(one('SELECT brand FROM gyms WHERE id=?',g).brand),events:all('SELECT payload FROM events WHERE gym=? ORDER BY revision',g).map(row=>JSON.parse(row.payload)),now:new Date(Date.now()+14400000).toISOString()});
    if(req.method==='GET')return snap();
    if(req.method!=='POST')fail(405,'Unsupported method.');
@@ -149,11 +184,23 @@ export function service(db,env=process.env,call=fetch){
      if(d.referredBy&&!d.invoices.length){const f=get(o.gym,d.referredBy).doc;f.expires=day(Math.max(Date.now(),Date.parse(f.expires||'1970-01-01'))+15*86400000);save(o.gym,d.referredBy,f);}}
     d.notifications.unshift({title:'Payment received · INR '+o.cents/100,read:false});d.invoices.unshift({id:o.id,name:detail.item||'Store order',amount:o.cents/100,day:day()});save(o.gym,o.uid,d);run("UPDATE orders_v2 SET status='paid' WHERE id=?",o.id);return {ok:true};});
   }
-  if(path.startsWith('/v2/owner/')){
-   const g=owner(req);
-   if(path.endsWith('/members')&&req.method==='GET')return {members:rows(g).map(r=>({id:r.doc.id,name:r.doc.name,plan:r.doc.plan,messages:r.doc.messages,tickets:r.doc.tickets})),revenue:one("SELECT COALESCE(SUM(cents),0)/100.0 AS total FROM orders_v2 WHERE gym=? AND status='paid'",g).total};
-   if(path.endsWith('/reply')&&req.method==='POST'){const r=rows(g).find(x=>x.doc.id===body.member);if(!r)fail(404,'Member unavailable.');r.doc.notifications.unshift({title:'New message from your coach',read:false});r.doc.messages.push({from:'Coach',text:string(body.text,2000),at:new Date().toISOString()});save(g,r.uid,r.doc);return {ok:true};}
-   if(path.endsWith('/scan')&&req.method==='POST')return transact(()=>{const h=digest(string(body.code));const p=one('SELECT * FROM passes_v2 WHERE hash=? AND gym=? AND expires>?',h,g,Date.now());if(!p){
+  if(path.startsWith('/v2/owner/') || path.startsWith('/v2/team/')){
+   const legacy=path.startsWith('/v2/owner/');
+   const action=path.slice(legacy?10:9);
+   const allowed=legacy||action==='role'?['owner']:action==='desk'||action==='scan'?['owner','admin','staff']:['owner','admin'];
+   const principal=operator(req,allowed), g=principal.gym;
+   if((action==='desk'||action==='members')&&req.method==='GET')return desk(g,principal.role);
+   if(action==='role'&&req.method==='POST')return transact(()=>{
+    assignRole(g,principal.uid,body.member,body.role,principal.uid===null);
+    return {ok:true};});
+   if(action==='announce'&&req.method==='POST')return transact(()=>{
+    const title=string(body.text,240);
+    for(const {uid,doc} of rows(g)){
+     doc.notifications.unshift({title,read:false});save(g,uid,doc);
+    }
+    return {ok:true};});
+   if(action==='reply'&&req.method==='POST'){const r=rows(g).find(x=>x.doc.id===body.member);if(!r)fail(404,'Member unavailable.');r.doc.notifications.unshift({title:'New message from your coach',read:false});r.doc.messages.push({from:'Coach',text:string(body.text,2000),at:new Date().toISOString()});save(g,r.uid,r.doc);return {ok:true};}
+   if(action==='scan'&&req.method==='POST')return transact(()=>{const h=digest(string(body.code));const p=one('SELECT * FROM passes_v2 WHERE hash=? AND gym=? AND expires>?',h,g,Date.now());if(!p){
      const guest=rows(g).find(r=>r.doc.guest?.code===body.code&&r.doc.guest.day===day()&&!r.doc.guest.used);
      if(!guest||guest.doc.frozen||guest.doc.expires<day())fail(400,'Expired or invalid gym pass.');
      guest.doc.guest.used=true;save(g,guest.uid,guest.doc);return {name:guest.doc.name,status:'Guest admitted'};
@@ -165,6 +212,12 @@ export function service(db,env=process.env,call=fetch){
   const credential=req.headers.authorization||'';const s=one('SELECT gym,uid,hash FROM sessions_v2 WHERE hash=? AND expires>?',digest(credential.slice(7)),Date.now());
   if(!credential.startsWith('Bearer ')||!s)fail(401,'Your sign-in has expired.');const g=s.gym,u=s.uid;
   if(path==='/v2/logout'&&req.method==='POST'){run('DELETE FROM sessions_v2 WHERE hash=?',s.hash);return {ok:true};}
+  if(path==='/v2/claim-owner'&&req.method==='POST')return transact(()=>{
+   const secret=string(body.key,100);
+   const verified=one('SELECT id FROM gyms WHERE id=? AND credential=?',g,digest(secret));
+   if(!verified)fail(403,'Invalid owner credential for this gym.');
+   assignRole(g,null,get(g,u).doc.id,'owner',true);
+   return snapshot(g,u);});
   if(path==='/v2/member'&&req.method==='GET')return snapshot(g,u);
   if(path==='/v2/pass'&&req.method==='POST'){const d=get(g,u).doc;if(!d.plan||d.expires<day()||d.frozen)fail(403,'Membership inactive.');const code=key();run('DELETE FROM passes_v2 WHERE expires<=? OR (gym=? AND uid=?)',Date.now(),g,u);run('INSERT INTO passes_v2 VALUES(?,?,?,?)',digest(code),g,u,Date.now()+30000);return {code};}
   if(path==='/v2/action'&&req.method==='POST')return transact(()=>{const id=string(body.requestId,80);if(!one('SELECT 1 FROM ops_v2 WHERE gym=? AND uid=? AND id=?',g,u,id)){
@@ -215,11 +268,13 @@ export function service(db,env=process.env,call=fetch){
   let body={};if(raw){try{body=JSON.parse(raw);}catch{fail(400,'Invalid JSON.');}if(!body||Array.isArray(body)||typeof body!=='object')fail(400,'Invalid request.');}
   res.end(json(await dispatch(req,body,raw)));}catch(e){res.statusCode=e.status||500;res.end(json({error:e.status?e.message:'The gym service is temporarily unavailable.'}));}};
  return {handler,provision(name,branches,color='b79760'){const id=key().slice(0,12),owner=key();run('INSERT INTO gyms VALUES(?,?,?)',id,digest(owner),json({id,name,branches,color:parseInt('ff'+color,16)}));return {gym:id,owner};},
+ bootstrapOwner(gym,id){transact(()=>assignRole(gym,null,id,'owner',true));},
  setCatalog(id,c){if(!one('SELECT id FROM gyms WHERE id=?',id))fail(404,'Unknown gym.');run('INSERT OR REPLACE INTO catalog_v2 VALUES(?,?)',id,json(c));}};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const db=new DatabaseSync(process.env.GYM_DB||'gyms.sqlite'),api=service(db);
  if(process.argv[2]==='create'){const [name,branches]=process.argv.slice(3);if(!name||!branches||branches.split(',').length>3)throw Error('create "Gym name" "Main,North"');console.log(json(api.provision(name,branches.split(','))));db.close();}
+ else if(process.argv[2]==='grant-owner'){api.bootstrapOwner(process.argv[3],process.argv[4]);db.close();}
  else if(process.argv[2]==='catalog'){api.setCatalog(process.argv[3],JSON.parse(readFileSync(process.argv[4],'utf8')));db.close();}
  else{const server=http.createServer(api.handler);server.requestTimeout=20000;server.listen(Number(process.env.PORT||8793),process.env.GYM_HOST||'127.0.0.1');}
 }

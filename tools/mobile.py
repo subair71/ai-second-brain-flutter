@@ -90,7 +90,7 @@ configure(root)
 # Each gym can be installed alongside other tenants with its own store identity.
 import os
 from xml.sax.saxutils import escape
-label = os.environ.get('GYM_APP_LABEL', 'IronPulse')
+label = os.environ.get('GYM_APP_LABEL', 'Ultimate Fitness')
 bundle = os.environ.get('GYM_APP_ID')
 scheme = os.environ.get('GYM_AUTH_SCHEME', 'com.bilvok.gym')
 if bundle and not re.fullmatch(r'[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+', bundle):
@@ -108,4 +108,4 @@ if bundle:
  gradle.write_text(kotlin.replace('applicationIdSuffix = ".gym"', '// Tenant-specific application ID'))
  proj = root/'ios/Runner.xcodeproj/project.pbxproj'
  proj.write_text(re.sub(r'PRODUCT_BUNDLE_IDENTIFIER = [^;]+;', lambda m: 'PRODUCT_BUNDLE_IDENTIFIER = '+bundle+('.RunnerTests' if '.RunnerTests' in m[0] else '')+';', proj.read_text()))
-subprocess.run(['dart', 'run', 'tools/brand_icons.dart', os.environ.get('GYM_APP_ICON', 'tools/brand/ironpulse.png')], cwd=root, check=True)
+subprocess.run(['dart', 'run', 'tools/brand_icons.dart', os.environ.get('GYM_APP_ICON', 'tools/brand/ultimate-fitness.png')], cwd=root, check=True)

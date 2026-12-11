@@ -122,7 +122,7 @@ extension _ClubPages on _MemberView {
                           margin: const EdgeInsets.all(2),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: active ? charcoal : null,
+                            color: active ? wine : null,
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
@@ -186,7 +186,7 @@ extension _ClubPages on _MemberView {
                   gap(10),
                   Text(
                     '₹${(p['price'] * months / 3).round()} / $months months',
-                    style: editorial(24, color: dark ? white : charcoal),
+                    style: editorial(24, color: dark ? white : wine),
                   ),
                   gap(8),
                   note(p['perks']),

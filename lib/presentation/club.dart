@@ -59,7 +59,7 @@ class ClubShell extends HookConsumerWidget{
   final nav=localeNav[lang.value]!;
 
   final dk=nightMode.value;
-  final bg=dk?const Color(0xff191816):const Color(0xfffaf8f3),fg=dk?white:ink,surface=dk?const Color(0xff302d27):white,accentColor=dk?Color.lerp(brand,white,.6)!:brand;
+  final bg=dk?const Color(0xff431420):const Color(0xfffaf8f3),fg=dk?white:ink,surface=dk?const Color(0xff512430):white,accentColor=dk?Color.lerp(brand,white,.6)!:brand;
   Widget text(String v,{double size=14,bool bold=false,Color? color})=>Text(v,style:TextStyle(fontFamily:'IronSans',fontSize:size,fontWeight:bold?FontWeight.w600:FontWeight.w400,color:color??fg));
   Widget panel(Widget w)=>Material(color:surface,borderRadius:BorderRadius.circular(22),clipBehavior:Clip.antiAlias,child:Padding(padding:const EdgeInsets.all(16),child:w));
   Widget heading(String v)=>Padding(padding:const EdgeInsets.only(top:20,bottom:10),child:text(v,size:18,bold:true));

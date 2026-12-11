@@ -481,7 +481,7 @@ extension _TrainingPages on _MemberView {
             note('Body weight'),
             Text(
               '${(weight * (imperial ? 2.20462 : 1)).toStringAsFixed(1)} ${imperial ? 'lb' : 'kg'}',
-              style: editorial(27, color: dark ? white : charcoal),
+              style: editorial(27, color: dark ? white : wine),
             ),
             gap(),
             if (pts.length > 1)

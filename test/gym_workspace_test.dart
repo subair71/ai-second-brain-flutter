@@ -12,8 +12,12 @@ void main(){
   testWidgets('A new installation creates an empty named gym and restores it', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(const ProviderScope(child:GymApp()));
+    await tester.pumpWidget(ProviderScope(overrides:[unlockLocalOwnerProvider.overrideWithValue(() async=>true)],child:const GymApp()));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds:1));await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Owner setup'),170,scrollable:find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('Owner setup'));
+    await tester.tap(find.text('Owner setup'));await tester.pumpAndSettle();
     expect(find.text('Connect to a shared gym'),findsOneWidget);
     await tester.tap(find.text('Gym on this device'));
     await tester.pumpAndSettle();
@@ -23,8 +27,13 @@ void main(){
     expect(find.text('ATLAS FITNESS'),findsOneWidget);
     expect(find.text('0 members'),findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(const ProviderScope(child:GymApp()));
+    await tester.pumpWidget(ProviderScope(overrides:[unlockLocalOwnerProvider.overrideWithValue(() async=>true)],child:const GymApp()));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds:1));await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Owner setup'),170,scrollable:find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('Owner setup'));
+    await tester.tap(find.text('Owner setup'));await tester.pumpAndSettle();
+    await tester.tap(find.text('Gym on this device'));await tester.pumpAndSettle();
     expect(find.text('ATLAS FITNESS'),findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });

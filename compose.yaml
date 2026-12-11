@@ -1,0 +1,29 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: server/deploy/Dockerfile
+    init: true
+    restart: unless-stopped
+    environment:
+      GYM_HOST: 0.0.0.0
+      PORT: 8793
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GYM_WEB_ORIGIN: ${GYM_WEB_ORIGIN:-}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      RAZORPAY_PLAN_IDS: ${RAZORPAY_PLAN_IDS:-}
+    ports: ["127.0.0.1:8793:8793"]
+    volumes: [gym-data:/data]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://localhost:8793/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  gym-data:

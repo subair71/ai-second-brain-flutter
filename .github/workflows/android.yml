@@ -8,6 +8,9 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-latest
+    env:
+      GYM_APP_ID: com.bilvok.ultimatefitness
+      GYM_AUTH_SCHEME: com.bilvok.ultimatefitness
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -23,25 +26,33 @@ jobs:
           flutter-version: 3.50.2
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
+      - run: mkdir -p build/server && dart compile js -O2 server/owner_rules.dart -o build/server/owner_rules.js
       - run: node --test test/*.mjs
       - run: python3 tools/check.py
       - run: python3 tools/mobile.py
       - run: dart format lib test
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test --reporter expanded
-      - run: flutter build apk --debug
+      - name: Save reference-screen previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: IronPulse-screen-previews
+          path: build/ironpulse/*.png
+          if-no-files-found: error
+      - run: flutter build apk --debug --dart-define=GYM_AUTH_SCHEME=com.bilvok.ultimatefitness
 
       - name: Verify APK content, identity and signature
         run: |
           set -eu
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-debug.apk dist/Bilvok-Gym-1.0-debug.apk
-          apk=dist/Bilvok-Gym-1.0-debug.apk
+          cp build/app/outputs/flutter-apk/app-debug.apk dist/Ultimate-Fitness-1.2-debug.apk
+          apk=dist/Ultimate-Fitness-1.2-debug.apk
           tools_dir=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools_dir/apksigner" verify --verbose --print-certs "$apk"
           "$tools_dir/aapt" dump badging "$apk" > dist/badging.txt
-          grep -F "package: name='com.bilvok.second_brain.gym'" dist/badging.txt
+          grep -F "package: name='com.bilvok.ultimatefitness'" dist/badging.txt
+          grep -F "application-label:'Ultimate Fitness'" dist/badging.txt
           grep -E "^native-code:|^sdkVersion:|^launchable-activity:" dist/badging.txt
           unzip -tq "$apk"
           unzip -p "$apk" assets/flutter_assets/assets/orb.png | cmp - assets/orb.png
@@ -50,7 +61,7 @@ jobs:
       - name: Upload verified gym APK
         uses: actions/upload-artifact@v4
         with:
-          name: Bilvok-Gym-Android
+          name: Ultimate-Fitness-Android
           path: |
             dist/*.apk
             dist/SHA256SUMS.txt

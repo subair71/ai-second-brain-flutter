@@ -50,7 +50,7 @@ class Club{
   checkout.setAll(0,source.checkout);brief.setAll(0,source.brief);
   bills.addAll(source.bills);records.addAll(source.records);log.addAll(source.log);
  }
- Club(this.now):gymName='Pulse Fitness',tenantId='demo',branches=demoBranches,brandColor=0xff6340da{
+ Club(this.now):gymName='Ultimate Fitness',tenantId='demo',branches=demoBranches,brandColor=0xff791d33{
  for(var b=1;b<=3;b++){
    for(int j=1;j<=15;j++){
     final n=j<=10?(b-1)*10+j:30+(b-1)*5+j-10;

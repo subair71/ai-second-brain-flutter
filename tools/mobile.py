@@ -18,6 +18,13 @@ if 'android.permission.RECORD_AUDIO' not in manifest.read_text():
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
     <application android:allowBackup="false"''')
  manifest.write_text(manifest.read_text().replace('android:label="second_brain"','android:label="Bilvok Gym"'))
+if 'android:host="login-callback"' not in manifest.read_text():
+ replace(manifest,'</activity>','''<intent-filter>
+          <action android:name="android.intent.action.VIEW"/>
+          <category android:name="android.intent.category.DEFAULT"/>
+          <category android:name="android.intent.category.BROWSABLE"/>
+          <data android:scheme="com.bilvok.gym" android:host="login-callback"/>
+        </intent-filter></activity>''')
 activity=next(main.rglob('MainActivity.kt'))
 activity.write_text(activity.read_text().replace('FlutterActivity','FlutterFragmentActivity'))
 for style in (main/'res').rglob('styles.xml'):
@@ -29,6 +36,8 @@ if gradle.exists() and 'androidx.appcompat:appcompat' not in gradle.read_text():
 info=root/'ios/Runner/Info.plist'
 data=plistlib.loads(info.read_bytes())
 data.update(CFBundleDisplayName='Bilvok Gym',NSMicrophoneUsageDescription='Speak with your gym assistant.',NSFaceIDUsageDescription='Unlock your gym workspace.',NSPhotoLibraryUsageDescription='Select a gym member photo.')
+data['NSCameraUsageDescription']='Scan a member pass at your gym entrance.'
+data['CFBundleURLTypes']=[{'CFBundleURLSchemes':['com.bilvok.gym']}]
 info.write_bytes(plistlib.dumps(data))
 if 'ScheduledNotificationReceiver' not in manifest.read_text():
  replace(manifest,'<application','<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application')
@@ -74,3 +83,29 @@ override=root/'pubspec_overrides.yaml'
 if not override.exists():
  override.write_text('dependency_overrides:\n  sqlite3_flutter_libs:\n    path: .dart_tool/gym_sqlite_plugin\n')
 subprocess.run(['flutter','pub','get'],cwd=root,check=True)
+
+from mobile_health import configure
+configure(root)
+
+# Each gym can be installed alongside other tenants with its own store identity.
+import os
+from xml.sax.saxutils import escape
+label = os.environ.get('GYM_APP_LABEL', 'Ultimate Fitness')
+bundle = os.environ.get('GYM_APP_ID')
+scheme = os.environ.get('GYM_AUTH_SCHEME', 'com.bilvok.gym')
+if bundle and not re.fullmatch(r'[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+', bundle):
+ raise ValueError('Use a reverse-domain GYM_APP_ID.')
+if not re.fullmatch(r'[a-z][a-z0-9.-]*', scheme):
+ raise ValueError('Use a valid GYM_AUTH_SCHEME.')
+xml = re.sub(r'android:label="[^"]*"', lambda _: 'android:label="' + escape(label, {'"':'&quot;'}) + '"', manifest.read_text(), count=1)
+xml = re.sub(r'android:scheme="[^"]+" android:host="login-callback"', lambda _: 'android:scheme="' + scheme + '" android:host="login-callback"', xml)
+manifest.write_text(xml)
+ios_info = plistlib.loads(info.read_bytes())
+ios_info.update(CFBundleDisplayName=label, CFBundleURLTypes=[{'CFBundleURLSchemes':[scheme]}])
+info.write_bytes(plistlib.dumps(ios_info))
+if bundle:
+ kotlin = re.sub(r'applicationId = "[^"]+"', 'applicationId = "' + bundle + '"', gradle.read_text())
+ gradle.write_text(kotlin.replace('applicationIdSuffix = ".gym"', '// Tenant-specific application ID'))
+ proj = root/'ios/Runner.xcodeproj/project.pbxproj'
+ proj.write_text(re.sub(r'PRODUCT_BUNDLE_IDENTIFIER = [^;]+;', lambda m: 'PRODUCT_BUNDLE_IDENTIFIER = '+bundle+('.RunnerTests' if '.RunnerTests' in m[0] else '')+';', proj.read_text()))
+subprocess.run(['dart', 'run', 'tools/brand_icons.dart', os.environ.get('GYM_APP_ICON', 'tools/brand/ultimate-fitness.png')], cwd=root, check=True)

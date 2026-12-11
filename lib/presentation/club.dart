@@ -59,8 +59,8 @@ class ClubShell extends HookConsumerWidget{
   final nav=localeNav[lang.value]!;
 
   final dk=nightMode.value;
-  final bg=dk?const Color(0xff101322):const Color(0xfff4f5fb),fg=dk?white:ink,surface=dk?const Color(0xff20243b):white,accentColor=dk?Color.lerp(brand,white,.6)!:brand;
-  Widget text(String v,{double size=14,bool bold=false,Color? color})=>Text(v,style:TextStyle(fontFamily:'BrainSans',fontSize:size,fontWeight:bold?FontWeight.w600:FontWeight.w400,color:color??fg));
+  final bg=dk?const Color(0xff431420):const Color(0xfffaf8f3),fg=dk?white:ink,surface=dk?const Color(0xff512430):white,accentColor=dk?Color.lerp(brand,white,.6)!:brand;
+  Widget text(String v,{double size=14,bool bold=false,Color? color})=>Text(v,style:TextStyle(fontFamily:'IronSans',fontSize:size,fontWeight:bold?FontWeight.w600:FontWeight.w400,color:color??fg));
   Widget panel(Widget w)=>Material(color:surface,borderRadius:BorderRadius.circular(22),clipBehavior:Clip.antiAlias,child:Padding(padding:const EdgeInsets.all(16),child:w));
   Widget heading(String v)=>Padding(padding:const EdgeInsets.only(top:20,bottom:10),child:text(v,size:18,bold:true));
   bool currentVoice(int id) => context.mounted && fullVoice.value && session.value == id;
@@ -524,16 +524,18 @@ class ClubShell extends HookConsumerWidget{
   Widget short(String op)=>ListTile(contentPadding:EdgeInsets.zero,title:text(op,bold:true),trailing:Icon(Icons.arrow_forward_ios_rounded,size:14,color:fg),onTap:()=>launch(op));
   final tiles=<Widget>[
     if(tab.value==0)...[
-      Container(padding:const EdgeInsets.all(21),decoration:BoxDecoration(borderRadius:BorderRadius.circular(25),gradient:LinearGradient(colors:[Color.lerp(brand,Colors.black,.70)!,Color.lerp(brand,Colors.black,.26)!])),child:col([
-       txt(db.demo?'PULSE FITNESS   /   SAMPLE GYM':db.gymName.toUpperCase(),size:11,color:white,spacing:1.6,bold:true),gap(14),
-       txt('${selected.length} members',size:30,bold:true,color:white),gap(6),
-       txt('$inside inside now  ·  $renew expiring in 7 days',color:white),gap(16),
-       button('Ask about your gym',(){
-         tab.value=2;
-         if(voiceEnabled)unawaited(record());
-       },icon:voiceEnabled?'Mic':'MessageCircle',light:true)
-      ])),gap(12),
-      Row(children:[stat('Inside','$inside','Inside now',Icons.login_rounded),wide(8),stat('Renewals','$renew','Expiry',Icons.today_rounded),if(r!='Trainer')...[wide(8),stat('Due · AED','$due','Dues',Icons.wallet_outlined)]]),
+      Text('Dashboard',style:editorial(30,color:fg)),gap(12),
+      if(ref.watch(connectionProvider)?.remote==true)actionRow('Member operations',()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>MemberAdmin(ref.read(connectionProvider)!))),sub:'Scan passes, reply to members and review receipts',iconData:Icons.qr_code_scanner),
+      text(db.demo?'PULSE FITNESS   /   SAMPLE GYM':db.gymName.toUpperCase(),size:11,bold:true,color:accentColor),gap(8),
+      Row(children:[stat('Active members','${selected.where((m)=>db.status(m)=='Active').length}','Members',Icons.people_outlined),wide(8),stat('Inside now','$inside','Inside now',Icons.login_rounded)]),gap(8),
+      Row(children:[stat('Expiring in 7d','$renew','Expiry',Icons.calendar_month_outlined),if(r!='Trainer')...[wide(8),stat('Due · AED','$due','Dues',Icons.wallet_outlined)]]),gap(12),
+      text('${selected.length} members',size:13,color:accentColor),
+      button('Ask about your gym',(){tab.value=2;if(voiceEnabled)unawaited(record());},icon:voiceEnabled?'Mic':'MessageCircle',light:true),
+      if(r=='Owner')Builder(builder:(_){
+       final trend=db.report('Monthly trend',b,'6 months');
+       final bars=trend.chart;final peak=bars.fold<int>(1,(a,v)=>math.max(a,v));
+       return panel(col([text('Revenue · last 6 months',bold:true),gap(12),if(bars.isEmpty)text('No collections recorded.',size:13)else SizedBox(height:88,child:Row(crossAxisAlignment:CrossAxisAlignment.end,children:[for(final v in bars)Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:Container(height:4+78*v/peak,decoration:BoxDecoration(color:gold,borderRadius:BorderRadius.circular(4)))))]))]));
+      }),gap(8),
       heading('Quick actions'),Wrap(spacing:7,runSpacing:7,children:[for(final op in ['Add member','Check in','Check out','Record payment','Classes','Pass','Comparison','Briefing'])if(db.can(r,op))task(op)]),
       if(r=='Owner')...[heading('Branch overview'),panel(col([for(int j=1;j<branches.length;j++)if(b==0||b==j)...[
        between(text(branches[j],bold:true),text('${db.occupied(j)} / ${db.capacity[j]}')),gap(8),LinearProgressIndicator(value:(db.occupied(j)/db.capacity[j]).clamp(0.0,1.0),minHeight:7,borderRadius:BorderRadius.circular(8)),gap(12),
@@ -596,7 +598,7 @@ class ClubShell extends HookConsumerWidget{
     ],
     if(db.demo&&tab.value!=1)...[gap(20),text('Demo · 24 calendar months · Changes reset daily. QR, RFID and biometric labels simulate attendance. WhatsApp and online payments are drafts only.',size:12),gap(18)]
   ];
-  final theme=ThemeData(useMaterial3:true,fontFamily:'BrainSans',brightness:dk?Brightness.dark:Brightness.light,colorSchemeSeed:brand);
+  final theme=ThemeData(useMaterial3:true,fontFamily:'IronSans',brightness:dk?Brightness.dark:Brightness.light,colorSchemeSeed:db.demo?gold:brand);
   return Theme(data:theme,child:Directionality(textDirection:lang.value=='العربية'?ui.TextDirection.rtl:ui.TextDirection.ltr,child:Scaffold(backgroundColor:bg,
    appBar:AppBar(backgroundColor:bg,foregroundColor:fg,title:DropdownButtonHideUnderline(child:DropdownButton<int>(value:b,items:[for(int i=0;i<branches.length;i++)if(r=='Owner'||i==b)DropdownMenuItem(value:i,child:text(branches[i],bold:true,size:17))],onChanged:locked||r!='Owner'?null:(v){clear();branch.value=v!;})),actions:[if(ref.watch(connectionProvider)?.remote==true)IconButton(tooltip:'Refresh gym',onPressed:locked?null:()=>ref.invalidate(clubProvider),icon:const Icon(Icons.refresh)),IconButton(tooltip:'Gemini key',onPressed:locked?null:()=>showDialog<void>(context:context,builder:(_)=>const GeminiDialog()),icon:const Icon(Icons.key_rounded))]),
    body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:690),child:Column(children:[

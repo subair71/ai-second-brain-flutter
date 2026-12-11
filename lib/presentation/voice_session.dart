@@ -37,9 +37,9 @@ class VoiceSessionView extends StatelessWidget {
   final VoidCallback onConfirm, onCancelReview;
   final VoidCallback? onReport;
 
-  static const _background = Color(0xff101322);
+  static const _background = Color(0xff451323);
   static const _foreground = Color(0xfff6f5ff);
-  static const _secondary = Color(0xffc0c4db);
+  static const _secondary = Color(0xffd6cbb9);
 
   String get _status => switch (phase) {
     VoicePhase.ready => review == null ? 'Your turn' : 'Review change',
@@ -51,10 +51,10 @@ class VoiceSessionView extends StatelessWidget {
   };
 
   Color get _accent => switch (phase) {
-    VoicePhase.listening => const Color(0xff8be5d0),
-    VoicePhase.speaking => const Color(0xffb1b4ff),
+    VoicePhase.listening => const Color(0xffdfc28c),
+    VoicePhase.speaking => const Color(0xffe4cfaa),
     VoicePhase.failed => const Color(0xffffbdad),
-    _ => const Color(0xffbfd1ff),
+    _ => const Color(0xffd8ba81),
   };
 
   Widget _header() => Row(
@@ -151,7 +151,7 @@ class VoiceSessionView extends StatelessWidget {
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: outgoing ? const Color(0xff252a41) : const Color(0xff1b2332),
+        color: outgoing ? const Color(0xff76293b) : const Color(0xff592130),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
@@ -205,8 +205,8 @@ class VoiceSessionView extends StatelessWidget {
             margin: const EdgeInsets.only(top: 4),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xff20263a),
-              border: Border.all(color: const Color(0xff505574)),
+              color: const Color(0xff572031),
+              border: Border.all(color: const Color(0xffb48d57)),
               borderRadius: BorderRadius.circular(20),
             ),
             child: Column(
@@ -227,7 +227,7 @@ class VoiceSessionView extends StatelessWidget {
                     children: [
                       FilledButton(
                         style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xffc5d1fa),
+                          backgroundColor: const Color(0xffe5c68a),
                           foregroundColor: _background,
                         ),
                         onPressed: onConfirm,
@@ -325,7 +325,7 @@ class VoiceSessionView extends StatelessWidget {
             gradient: RadialGradient(
               center: Alignment(0, -0.38),
               radius: 1.08,
-              colors: [Color(0xff242a45), _background],
+              colors: [Color(0xff8b2840), _background],
             ),
           ),
           child: SafeArea(
@@ -411,10 +411,10 @@ class _VoiceOrbPainter extends CustomPainter {
           center: const Alignment(-.45, -.55),
           radius: 1.12,
           colors: [
-            const Color(0xfff0fcff),
+            const Color(0xfffff3d8),
             accent,
-            const Color(0xff697dbc),
-            const Color(0xff292246),
+            const Color(0xffa03d4f),
+            const Color(0xff4b1425),
           ],
           stops: const [0, .38, .76, 1],
         ).createShader(bounds),
